@@ -45,6 +45,11 @@ public class SensorReadingTranslator {
             throw new MalformedReadingException("Topic gatewayId is required.");
         }
 
+        return translate(institutionId, gatewayHardwareId, payload);
+    }
+
+    /** The same payload when the transport already authenticated the gateway (HTTP ingestion). */
+    public GatewayReading translate(Long institutionId, String gatewayHardwareId, byte[] payload) {
         JsonNode json = parse(payload);
         try {
             SensorReading reading = new SensorReading(

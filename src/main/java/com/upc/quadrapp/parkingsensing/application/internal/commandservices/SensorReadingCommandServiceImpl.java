@@ -120,7 +120,13 @@ public class SensorReadingCommandServiceImpl implements SensorReadingCommandServ
             Device device,
             SensorReading reading
     ) {
-        if (!device.recordReport(reading.readingAt())) {
+        DeviceStatus previousStatus = device.getStatus();
+
+        if (!device.recordReport(
+                reading.readingAt(),
+                reading.batteryPercent(),
+                configuration.lowBatteryThresholdPct(device.getParkingLotId())
+        )) {
             return new SensorReadingResult(
                     ReadingOutcome.OUT_OF_ORDER,
                     null,
@@ -129,6 +135,19 @@ public class SensorReadingCommandServiceImpl implements SensorReadingCommandServ
         }
 
         devices.save(device);
+
+        if (device.getStatus() == DeviceStatus.LOW_BATTERY
+                && previousStatus != DeviceStatus.LOW_BATTERY
+                && !incidents.existsOpen(device.getId(), IncidentType.LOW_BATTERY)) {
+            registerIncident(
+                    institutionId,
+                    device.getParkingLotId(),
+                    device.getId(),
+                    device.getHardwareId(),
+                    IncidentType.LOW_BATTERY,
+                    "Battery at " + device.getBatteryPct() + "%."
+            );
+        }
 
         if (reading.kind() == ReadingKind.HEARTBEAT) {
             return new SensorReadingResult(

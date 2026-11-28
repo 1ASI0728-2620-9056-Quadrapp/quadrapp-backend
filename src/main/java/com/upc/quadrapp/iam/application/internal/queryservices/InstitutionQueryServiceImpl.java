@@ -1,5 +1,9 @@
 package com.upc.quadrapp.iam.application.internal.queryservices;
 
+import com.upc.quadrapp.iam.domain.model.queries.GetInstitutionDirectoryQuery;
+import com.upc.quadrapp.iam.domain.model.valueobjects.InstitutionDirectoryEntry;
+import com.upc.quadrapp.iam.application.internal.outboundservices.persistence.UserPersistencePort;
+import java.util.Comparator;
 import com.upc.quadrapp.iam.application.internal.commandservices.IamAuthorizationService;
 import com.upc.quadrapp.iam.application.internal.outboundservices.persistence.InstitutionDomainPersistencePort;
 import com.upc.quadrapp.iam.application.internal.outboundservices.persistence.InstitutionPersistencePort;
@@ -23,7 +27,32 @@ public class InstitutionQueryServiceImpl
 
     private final InstitutionPersistencePort institutionPersistencePort;
     private final InstitutionDomainPersistencePort institutionDomainPersistencePort;
+    private final UserPersistencePort userPersistencePort;
     private final IamAuthorizationService authorizationService;
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<InstitutionDirectoryEntry> handle(
+            GetInstitutionDirectoryQuery query
+    ) {
+        authorizationService.requirePlatformAdmin(
+                authorizationService.requireAuthenticatedUser()
+        );
+
+        return institutionPersistencePort.findAll().stream()
+                .map(institution -> InstitutionDirectoryEntry.of(
+                        institution,
+                        institutionDomainPersistencePort.findByInstitutionId(institution.getId()),
+                        userPersistencePort.findByInstitutionId(institution.getId())
+                ))
+                .filter(entry -> query.status() == null || entry.status() == query.status())
+                .filter(entry -> entry.matches(query.search()))
+                .sorted(Comparator.comparing(
+                        entry -> entry.institution().getName(),
+                        String.CASE_INSENSITIVE_ORDER
+                ))
+                .toList();
+    }
 
     @Override
     @Transactional(readOnly = true)

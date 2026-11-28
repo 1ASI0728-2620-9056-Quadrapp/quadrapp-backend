@@ -1,5 +1,6 @@
 package com.upc.quadrapp.parkingsensing.domain.model.aggregates;
 
+import java.time.Duration;
 import com.upc.quadrapp.parkingsensing.domain.model.valueobjects.*;
 
 import java.time.Instant;
@@ -238,7 +239,13 @@ public final class Device {
         touch();
     }
 
-    public boolean recordReport(Instant readingAt) {
+    /**
+     * Records a report of the device: its time and, when the device sent it, its battery. A device
+     * that reports is reachable again; it is LOW_BATTERY while its last known battery is below the
+     * threshold of the parking lot. Returns false, changing nothing, for a report that is not after
+     * the last one.
+     */
+    public boolean recordReport(Instant readingAt, Integer batteryPercent, int lowBatteryThresholdPct) {
         requireActive();
 
         Objects.requireNonNull(
@@ -250,14 +257,62 @@ public final class Device {
             return false;
         }
 
+        if (batteryPercent != null) {
+            if (batteryPercent < 0 || batteryPercent > 100) {
+                throw new IllegalArgumentException(
+                        "Battery percentage must be between 0 and 100."
+                );
+            }
+            batteryPct = batteryPercent;
+        }
         lastSeenAt = readingAt;
+        status = batteryPct != null && batteryPct < lowBatteryThresholdPct
+                ? DeviceStatus.LOW_BATTERY
+                : DeviceStatus.OPERATIONAL;
         touch();
 
         return true;
     }
 
-    public boolean isOverdue(Instant now) {
+    /**
+     * The device that takes the place of this one: same parking lot, type, gateway and reporting
+     * settings. Its space or access is assigned once this device is released.
+     */
+    public Device replacement(String newHardwareId, String newFirmwareVersion, Long actorId, Instant now) {
+        requireActive();
+
+        return register(
+                institutionId,
+                parkingLotId,
+                newHardwareId,
+                type,
+                reportIntervalSeconds,
+                gatewayId,
+                directional,
+                newFirmwareVersion,
+                actorId,
+                now
+        );
+    }
+
+    /** Retires this device in favour of the one that replaces it. */
+    public void replaceWith(Long replacementId) {
+        requirePositive(replacementId, "replacementId");
+        decommission();
+        this.replacedBy = replacementId;
+    }
+
+    public void linkToGateway(Long newGatewayId) {
+        requireActive();
+        requirePositive(newGatewayId, "gatewayId");
+        this.gatewayId = newGatewayId;
+        touch();
+    }
+
+    /** Whether the device stayed silent longer than its report interval plus the grace period. */
+    public boolean isOverdue(Instant now, Duration grace) {
         Objects.requireNonNull(now);
+        Objects.requireNonNull(grace);
 
         Instant reference = lastSeenAt == null
                 ? registeredAt
@@ -265,7 +320,7 @@ public final class Device {
 
         return status != DeviceStatus.DECOMMISSIONED &&
                 now.isAfter(
-                        reference.plusSeconds(reportIntervalSeconds)
+                        reference.plusSeconds(reportIntervalSeconds).plus(grace)
                 );
     }
 

@@ -29,6 +29,28 @@ public class PredictionContextFacade {
         return AccuracyMetricsView.from(queries.accuracyMetricsByParkingLot(parkingLotId));
     }
 
+    /**
+     * Accuracy per model version and horizon of the forecasts whose target time falls in
+     * {@code [from, to)}, with the lot's accuracy margin. Internal read for Analytics, which
+     * checks access to the parking lot itself. Forecasts are kept 7 days.
+     */
+    public List<ModelAccuracyView> accuracyByModelVersion(Long parkingLotId, Instant from, Instant to,
+                                                          int accuracyMarginPct) {
+        return queries.accuracyByModelVersion(parkingLotId, from, to, accuracyMarginPct)
+                .stream()
+                .map(row -> new ModelAccuracyView(row.modelVersion(), row.horizonMinutes(),
+                        row.evaluatedForecasts(), row.meanAbsoluteErrorPct(), row.withinMarginPct()))
+                .toList();
+    }
+
+    public record ModelAccuracyView(
+            String modelVersion,
+            int horizonMinutes,
+            long evaluatedForecasts,
+            BigDecimal meanAbsoluteErrorPct,
+            BigDecimal withinMarginPct
+    ) {}
+
     public record ForecastView(
             Long id,
             Long parkingLotId,

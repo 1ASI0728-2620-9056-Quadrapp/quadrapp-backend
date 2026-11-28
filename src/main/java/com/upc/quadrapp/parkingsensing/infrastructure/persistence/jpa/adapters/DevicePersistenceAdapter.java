@@ -1,5 +1,7 @@
 package com.upc.quadrapp.parkingsensing.infrastructure.persistence.jpa.adapters;
 
+import java.time.Duration;
+import java.time.Instant;
 import com.upc.quadrapp.parkingsensing.application.internal.outboundservices.persistence.DevicePersistencePort;
 import com.upc.quadrapp.parkingsensing.domain.model.aggregates.Device;
 
@@ -64,6 +66,41 @@ public class DevicePersistenceAdapter
                 ).stream()
                 .map(mapper::toDomain)
                 .toList();
+    }
+
+    @Override
+    public List<Device> findByGatewayId(Long gatewayId) {
+        return repository.findByGatewayId(gatewayId).stream().map(mapper::toDomain).toList();
+    }
+
+    @Override
+    @Transactional
+    public void updateApiKeyHash(Long deviceId, String apiKeyHash) {
+        repository.updateApiKeyHash(deviceId, apiKeyHash);
+    }
+
+    @Override
+    public List<Device> findSilentSince(Instant now, Duration grace) {
+        return repository.findAllById(repository.findSilentIds(now, grace.toSeconds()))
+                .stream()
+                .map(mapper::toDomain)
+                .toList();
+    }
+
+    @Override
+    @Transactional
+    public boolean markUnreachable(Device device, Instant now) {
+        return repository.markUnreachable(device.getId(), device.getLastSeenAt(), now) == 1;
+    }
+
+    @Override
+    public Optional<Instant> lastReportOf(Long parkingLotId) {
+        return Optional.ofNullable(repository.lastReportOf(parkingLotId));
+    }
+
+    @Override
+    public List<Device> findAll() {
+        return repository.findAll().stream().map(mapper::toDomain).toList();
     }
 
     @Override

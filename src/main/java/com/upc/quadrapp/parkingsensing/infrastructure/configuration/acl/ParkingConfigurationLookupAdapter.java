@@ -1,5 +1,6 @@
 package com.upc.quadrapp.parkingsensing.infrastructure.configuration.acl;
 
+import java.util.Map;
 import com.upc.quadrapp.parkingconfiguration.interfaces.acl.ParkingSensingConfigurationFacade;
 import com.upc.quadrapp.parkingsensing.application.internal.outboundservices.configuration.ParkingConfigurationLookupPort;
 import com.upc.quadrapp.parkingsensing.domain.model.valueobjects.SensorState;
@@ -48,6 +49,21 @@ public class ParkingConfigurationLookupAdapter implements ParkingConfigurationLo
                 parkingLotId,
                 accessId
         );
+    }
+
+    @Override
+    public int lowBatteryThresholdPct(Long parkingLotId) {
+        return configuration.lowBatteryThresholdPct(parkingLotId);
+    }
+
+    @Override
+    public Long institutionOf(Long parkingLotId) {
+        return configuration.institutionOf(parkingLotId);
+    }
+
+    @Override
+    public Map<Long, String> spaceLabelsOf(Long parkingLotId) {
+        return configuration.spaceLabelsOf(parkingLotId);
     }
 
     @Override

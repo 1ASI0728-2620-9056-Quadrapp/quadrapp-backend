@@ -1,5 +1,6 @@
 package com.upc.quadrapp.iam.application.internal.commandservices;
 
+import com.upc.quadrapp.iam.domain.model.commands.UpdateInstitutionCommand;
 import com.upc.quadrapp.iam.domain.model.exceptions.IamConflictException;
 import com.upc.quadrapp.iam.application.internal.outboundservices.persistence.InstitutionDomainPersistencePort;
 import com.upc.quadrapp.iam.application.internal.outboundservices.persistence.InstitutionPersistencePort;
@@ -46,6 +47,48 @@ public class InstitutionCommandServiceImpl
             throw new IamConflictException(
                     "Institution name is already registered."
             );
+        }
+
+        return institutionPersistencePort.save(institution);
+    }
+
+    @Override
+    @Transactional
+    public Institution handle(UpdateInstitutionCommand command) {
+        var actor = authorizationService.requireActor(
+                command.requestedByUserId()
+        );
+
+        authorizationService.requirePlatformAdmin(actor);
+
+        Institution institution = institutionPersistencePort
+                .findById(command.institutionId())
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Institution not found."
+                ));
+
+        Instant now = Instant.now();
+
+        if (command.name() != null &&
+                !command.name().trim().equals(institution.getName())) {
+            institution.rename(command.name(), now);
+
+            if (institutionPersistencePort.existsByName(
+                    institution.getName()
+            )) {
+                throw new IamConflictException(
+                        "Institution name is already registered."
+                );
+            }
+        }
+
+        if (command.active() != null &&
+                command.active() != institution.isActive()) {
+            if (command.active()) {
+                institution.activate(now);
+            } else {
+                institution.deactivate(now);
+            }
         }
 
         return institutionPersistencePort.save(institution);
