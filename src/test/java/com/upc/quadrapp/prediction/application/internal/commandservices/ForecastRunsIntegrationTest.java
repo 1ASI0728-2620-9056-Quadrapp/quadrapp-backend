@@ -18,6 +18,7 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import java.math.BigDecimal;
 import java.sql.Timestamp;
@@ -29,6 +30,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.LockSupport;
+import java.time.Clock;
 
 import static com.upc.quadrapp.prediction.PredictionTestSupport.history;
 import static com.upc.quadrapp.prediction.PredictionTestSupport.occupy;
@@ -40,6 +42,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.mockito.Mockito.doReturn;
 
 /**
  * Forecast generation runs without a model loaded (the fallback, rule 6): runs per 5-minute slot,
@@ -71,6 +74,9 @@ class ForecastRunsIntegrationTest {
     @MockitoBean
     private CurrentUserService currentUser;
 
+    @MockitoSpyBean(name = "parkingSensingClock")
+    private Clock clock;
+
     private OccupancyTestLayout lot;
 
     @BeforeEach
@@ -79,24 +85,48 @@ class ForecastRunsIntegrationTest {
         when(currentUser.requireAuthenticatedUserId()).thenReturn(lot.userId);
     }
 
+
     @Test
     void aScheduledRunSavesOneForecastPerHorizonOncePerSlot() {
         occupy(occupancy, lot, 0);
+
+        // Keep both scheduled runs within the same five-minute slot.
+        Instant fixedNow = clock.instant().truncatedTo(ChronoUnit.MILLIS);
+        doReturn(fixedNow).when(clock).instant();
 
         forecasts.generateScheduledRuns();
         forecasts.generateScheduledRuns();
 
         List<Map<String, Object>> rows = rows(lot.parkingLotId);
-        assertThat(rows).extracting(row -> ((Number) row.get("horizon_min")).intValue())
+
+        assertThat(rows)
+                .extracting(row -> ((Number) row.get("horizon_min")).intValue())
                 .containsExactly(15, 30, 45, 60);
-        assertThat(rows).extracting(row -> row.get("run_id")).containsOnly(rows.getFirst().get("run_id"));
-        assertThat(rows).extracting(row -> row.get("trigger")).containsOnly("SCHEDULED");
-        Instant generatedAt = ((Timestamp) rows.getFirst().get("generated_at")).toInstant();
-        Instant runSlot = ((Timestamp) rows.getFirst().get("run_slot")).toInstant();
-        assertThat(runSlot).isEqualTo(Instant.ofEpochSecond(generatedAt.getEpochSecond() / 300 * 300));
-        // Less than 2 weeks of history: the current occupancy (1 of 4) with LOW confidence.
+
+        assertThat(rows)
+                .extracting(row -> row.get("run_id"))
+                .containsOnly(rows.getFirst().get("run_id"));
+
+        assertThat(rows)
+                .extracting(row -> row.get("trigger"))
+                .containsOnly("SCHEDULED");
+
+        Instant generatedAt =
+                ((Timestamp) rows.getFirst().get("generated_at")).toInstant();
+
+        Instant runSlot =
+                ((Timestamp) rows.getFirst().get("run_slot")).toInstant();
+
+        assertThat(runSlot).isEqualTo(
+                Instant.ofEpochSecond(generatedAt.getEpochSecond() / 300 * 300)
+        );
+
+        // Less than 2 weeks of history: the current occupancy
+        // (1 of 4) with LOW confidence.
         assertThat(rows).allSatisfy(row -> {
-            assertThat((BigDecimal) row.get("expected_occupancy_pct")).isEqualByComparingTo("25.00");
+            assertThat((BigDecimal) row.get("expected_occupancy_pct"))
+                    .isEqualByComparingTo("25.00");
+
             assertThat(row.get("method")).isEqualTo("FALLBACK");
             assertThat(row.get("confidence_level")).isEqualTo("LOW");
             assertThat(row.get("model_version")).isEqualTo("persistence-v1");
