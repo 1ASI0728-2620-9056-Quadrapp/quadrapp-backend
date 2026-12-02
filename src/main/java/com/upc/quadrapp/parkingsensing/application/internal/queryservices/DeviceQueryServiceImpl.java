@@ -1,5 +1,12 @@
 package com.upc.quadrapp.parkingsensing.application.internal.queryservices;
 
+import com.upc.quadrapp.parkingsensing.domain.model.valueobjects.DeviceHealthReport;
+import com.upc.quadrapp.parkingsensing.domain.model.valueobjects.DeviceStatus;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Comparator;
+import java.util.Map;
 import com.upc.quadrapp.parkingsensing.application.internal.outboundservices.authorization.ParkingSensingAuthorizationPort;
 import com.upc.quadrapp.parkingsensing.application.internal.outboundservices.configuration.ParkingConfigurationLookupPort;
 import com.upc.quadrapp.parkingsensing.application.internal.outboundservices.persistence.DevicePersistencePort;
@@ -14,13 +21,18 @@ public final class DeviceQueryServiceImpl implements DeviceQueryService {
     private final DevicePersistencePort devices;
     private final ParkingConfigurationLookupPort configuration;
     private final ParkingSensingAuthorizationPort authorization;
+    private final Clock clock;
+    private final Duration grace;
 
     public DeviceQueryServiceImpl(DevicePersistencePort devices,
                                   ParkingConfigurationLookupPort configuration,
-                                  ParkingSensingAuthorizationPort authorization) {
+                                  ParkingSensingAuthorizationPort authorization,
+                                  Clock clock, Duration grace) {
         this.devices = Objects.requireNonNull(devices);
         this.configuration = Objects.requireNonNull(configuration);
         this.authorization = Objects.requireNonNull(authorization);
+        this.clock = Objects.requireNonNull(clock);
+        this.grace = Objects.requireNonNull(grace);
     }
 
     @Override
@@ -42,5 +54,26 @@ public final class DeviceQueryServiceImpl implements DeviceQueryService {
         authorization.requireInstitutionRead(query.institutionId());
         configuration.requireParkingLot(query.institutionId(), query.parkingLotId());
         return devices.findByInstitutionIdAndParkingLotId(query.institutionId(), query.parkingLotId());
+    }
+
+    @Override
+    public Long institutionOf(Long parkingLotId) {
+        return configuration.institutionOf(parkingLotId);
+    }
+
+    @Override
+    public DeviceHealthReport handle(GetDeviceHealthQuery query) {
+        Long institutionId = configuration.institutionOf(query.parkingLotId());
+        authorization.requireInstitutionStaff(institutionId);
+        Instant now = clock.instant();
+        Map<Long, String> labels = configuration.spaceLabelsOf(query.parkingLotId());
+        return new DeviceHealthReport(now,
+                devices.findByInstitutionIdAndParkingLotId(institutionId, query.parkingLotId()).stream()
+                        .sorted(Comparator.comparing(Device::getId))
+                        .map(device -> new DeviceHealthReport.Entry(
+                                device,
+                                device.isOverdue(now, grace) ? DeviceStatus.UNREACHABLE : device.getStatus(),
+                                device.getSpaceId() == null ? null : labels.get(device.getSpaceId())))
+                        .toList());
     }
 }

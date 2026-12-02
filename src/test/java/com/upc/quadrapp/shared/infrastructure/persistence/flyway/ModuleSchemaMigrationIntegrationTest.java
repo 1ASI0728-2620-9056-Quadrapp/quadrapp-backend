@@ -29,7 +29,9 @@ class ModuleSchemaMigrationIntegrationTest {
             "sensing", List.of("device_incidents", "devices", "rejected_readings"),
             "occupancy", List.of("lot_access_points", "lot_occupancy", "occupancy_snapshots", "sensor_events",
                     "space_occupancy", "vehicle_passages"),
-            "prediction", List.of("forecasts"));
+            "prediction", List.of("forecasts"),
+            "notifications", List.of("alert_deliveries", "alert_subscriptions", "device_tokens",
+                    "notification_preferences"));
 
     @Autowired
     private JdbcTemplate jdbcTemplate;

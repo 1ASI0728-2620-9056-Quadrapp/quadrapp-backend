@@ -1,8 +1,10 @@
 package com.upc.quadrapp.occupancy.interfaces.acl;
 
+import com.upc.quadrapp.occupancy.application.internal.outboundservices.persistence.VehiclePassagePersistencePort;
+import com.upc.quadrapp.occupancy.application.internal.outboundservices.persistence.OccupancyHistoryPersistencePort;
 import com.upc.quadrapp.occupancy.application.internal.queryservices.OccupancyHistoryQueryService;
-import com.upc.quadrapp.occupancy.domain.model.commands.CreateParkingLotSnapshotCommand;
 import com.upc.quadrapp.occupancy.domain.model.aggregates.OccupancySnapshot;
+import com.upc.quadrapp.occupancy.domain.model.commands.CreateParkingLotSnapshotCommand;
 import com.upc.quadrapp.occupancy.domain.model.valueobjects.OccupancySummary;
 import com.upc.quadrapp.occupancy.domain.services.OccupancyCommandService;
 import com.upc.quadrapp.occupancy.domain.services.OccupancyQueryService;
@@ -11,6 +13,8 @@ import org.springframework.stereotype.Component;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 
@@ -20,15 +24,18 @@ public class OccupancyContextFacade {
     private final OccupancyCommandService commands;
     private final OccupancyQueryService queries;
     private final OccupancyHistoryQueryService history;
+    private final VehiclePassagePersistencePort passages;
 
     public OccupancyContextFacade(
             OccupancyCommandService commands,
             OccupancyQueryService queries,
-            OccupancyHistoryQueryService history
+            OccupancyHistoryQueryService history,
+            VehiclePassagePersistencePort passages
     ) {
         this.commands = commands;
         this.queries = queries;
         this.history = history;
+        this.passages = passages;
     }
 
     public OccupancyView occupancyByParkingLot(Long parkingLotId) {
@@ -77,6 +84,16 @@ public class OccupancyContextFacade {
     }
 
     /**
+     * Entries and exits since the moment; empty when no access of the lot counts flow. Internal read:
+     * the caller checks access to the parking lot.
+     */
+    public Optional<FlowView> flowSince(Long parkingLotId, Instant since) {
+        return passages.flowSince(parkingLotId, since).map(flow -> new FlowView(flow.entries(), flow.exits()));
+    }
+
+    public record FlowView(long entries, long exits) {}
+
+    /**
      * Lot totals of the minute snapshot closest to {@code at} within {@code ±tolerance}; empty
      * when there is none. Internal read for system jobs (it does not check the caller).
      */
@@ -98,6 +115,30 @@ public class OccupancyContextFacade {
         var average = history.weeklySlotAverage(parkingLotId, slotStart, slotLength, weeks);
         return new WeeklySlotAverageView(average.weeksWithData(), average.averageOccupancyPct());
     }
+
+    /**
+     * Occupancy history aggregated per {@code HOUR} or {@code DAY} of {@code timeZone} for the
+     * parking lot, or for one of its zones when {@code zoneId} is not null. Internal read: the
+     * caller checks access to the parking lot. Snapshots are kept 8 weeks.
+     */
+    public List<OccupancyBucketView> occupancyHistory(
+            Long parkingLotId,
+            Long zoneId,
+            Instant from,
+            Instant to,
+            String granularity,
+            ZoneId timeZone
+    ) {
+        var unit = OccupancyHistoryPersistencePort.BucketUnit.valueOf(granularity);
+        return history.occupancyBuckets(parkingLotId, zoneId, from, to, unit, timeZone)
+                .stream()
+                .map(bucket -> new OccupancyBucketView(bucket.start(), bucket.averageOccupancyPct(),
+                        bucket.peakOccupancyPct(), bucket.samples()))
+                .toList();
+    }
+
+    public record OccupancyBucketView(LocalDateTime start, BigDecimal averageOccupancyPct,
+                                      BigDecimal peakOccupancyPct, long samples) {}
 
     /** {@code averageOccupancyPct} is null when no week has data. */
     public record WeeklySlotAverageView(int weeksWithData, BigDecimal averageOccupancyPct) {}

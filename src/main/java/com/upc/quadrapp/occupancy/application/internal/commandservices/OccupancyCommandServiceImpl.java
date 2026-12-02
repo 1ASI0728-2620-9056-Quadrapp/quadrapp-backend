@@ -1,5 +1,6 @@
 package com.upc.quadrapp.occupancy.application.internal.commandservices;
 
+import com.upc.quadrapp.occupancy.domain.model.commands.MarkSpaceUnknownCommand;
 import com.upc.quadrapp.occupancy.application.internal.commandservices.OccupancyStateManager.Recalculation;
 import com.upc.quadrapp.occupancy.application.internal.outboundservices.acl.ParkingLayoutPort;
 import com.upc.quadrapp.occupancy.application.internal.outboundservices.events.OccupancyEventPublisherPort;
@@ -119,6 +120,35 @@ public class OccupancyCommandServiceImpl implements OccupancyCommandService {
         } else {
             recordPassage(command, lot.get(), event.receivedAt());
         }
+        return true;
+    }
+
+    @Override
+    @Transactional
+    public boolean handle(MarkSpaceUnknownCommand command) {
+        Optional<LotOccupancy> lot = state.lockFresh(command.parkingLotId())
+                .filter(found -> found.getTenantId().equals(command.institutionId()));
+        if (lot.isEmpty()) {
+            return false;
+        }
+        Optional<SpaceOccupancy> found = spaceOf(lot.get(), command.spaceId())
+                .filter(SpaceOccupancy::isActive)
+                .filter(space -> space.getLastDetectedAt() == null
+                        || !space.getLastDetectedAt().isAfter(command.at()));
+        if (found.isEmpty()) {
+            return false;
+        }
+        SpaceOccupancy space = found.get();
+        space.markUnknown(command.reason(), command.at());
+        List<Object> spaceEvents = space.pullDomainEvents();
+        if (spaceEvents.isEmpty()) {
+            return false;
+        }
+        spaces.saveAll(List.of(space));
+        events.publish(spaceEvents);
+        Recalculation recalculation = state.recalculate(lot.get(), clock.instant());
+        ZoneOccupancyChange change = change(space, recalculation);
+        afterCommit(() -> realtime.publish(change));
         return true;
     }
 

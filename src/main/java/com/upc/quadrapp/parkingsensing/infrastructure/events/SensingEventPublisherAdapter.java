@@ -1,5 +1,6 @@
 package com.upc.quadrapp.parkingsensing.infrastructure.events;
 
+import com.upc.quadrapp.parkingsensing.domain.model.events.SensorBecameUnreachable;
 import com.upc.quadrapp.parkingsensing.application.internal.outboundservices.events.SensingEventPublisherPort;
 import com.upc.quadrapp.parkingsensing.domain.model.events.SensorStateChanged;
 import com.upc.quadrapp.parkingsensing.domain.model.events.VehiclePassageDetected;
@@ -44,6 +45,19 @@ public class SensingEventPublisherAdapter implements SensingEventPublisherPort {
                         : SensorStateChanged.State.FREE,
                 readingAt
         ));
+    }
+
+    @Override
+    public void publishSensorUnreachable(
+            Long institutionId,
+            Long parkingLotId,
+            Long spaceId,
+            Long deviceId,
+            boolean gatewayDown,
+            Instant detectedAt
+    ) {
+        events.publishEvent(new SensorBecameUnreachable(
+                deviceId, institutionId, parkingLotId, spaceId, gatewayDown, detectedAt));
     }
 
     @Override

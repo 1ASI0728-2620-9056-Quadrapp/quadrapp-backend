@@ -1,5 +1,7 @@
 package com.upc.quadrapp.parkingsensing.interfaces.rest;
 
+import com.upc.quadrapp.parkingsensing.domain.model.commands.IssueGatewayKeyCommand;
+import com.upc.quadrapp.parkingsensing.domain.model.commands.ReplaceDeviceCommand;
 import com.upc.quadrapp.iam.interfaces.acl.IamContextFacade;
 
 import com.upc.quadrapp.parkingsensing.domain.model.aggregates.Device;
@@ -43,7 +45,7 @@ public class DeviceController {
     @Operation(
             operationId = "registerDevice",
             summary = "Register an IoT device",
-            description = "Institution administrators. Registers a device in a parking lot of the institution "
+            description = "Institution administrators, and platform administrators in any parking lot. Registers a device "
                     + "(201); 400 for invalid data or a gateway that is not active in the same parking lot, "
                     + "403 for other roles, 404 when the parking lot is not found and 409 when the hardware "
                     + "identifier is already registered."
@@ -54,17 +56,17 @@ public class DeviceController {
     ) {
         var actor = iam.getCurrentUser();
 
-        if (actor == null ||
-                actor.institutionId() == null ||
-                actor.userId() == null) {
+        if (actor == null || actor.userId() == null) {
             throw new AccessDeniedException(
-                    "Authenticated institutional user required."
+                    "Authenticated user required."
             );
         }
 
         var created = commands.handle(
                 DeviceCommandFromResourceAssembler.toCommand(
-                        actor.institutionId(),
+                        actor.institutionId() == null
+                                ? queries.institutionOf(resource.parkingLotId())
+                                : actor.institutionId(),
                         actor.userId(),
                         resource
                 )
@@ -104,7 +106,7 @@ public class DeviceController {
         } else {
             var inParkingLot = queries.handle(
                     new GetDevicesByParkingLotQuery(
-                            currentInstitutionId(),
+                            institutionScope(parkingLotId),
                             parkingLotId
                     )
             );
@@ -122,6 +124,71 @@ public class DeviceController {
                         )
                         .toList()
         );
+    }
+
+    @Operation(
+            operationId = "getDeviceHealth",
+            summary = "Get the health of the devices of a parking lot",
+            description = "ADMIN and OPERATOR of the institution, and platform administrators (403 for drivers). "
+                    + "Returns status, battery and last report of every device, decommissioned ones included; a "
+                    + "device silent for longer than its interval is UNREACHABLE (200). 404 for an unknown lot."
+    )
+    @GetMapping("/health")
+    public ResponseEntity<DeviceHealthResource> health(
+            @RequestParam @Positive Long lotId
+    ) {
+        return ResponseEntity.ok(
+                DeviceHealthResource.from(queries.handle(new GetDeviceHealthQuery(lotId)))
+        );
+    }
+
+    @Operation(
+            operationId = "issueGatewayKey",
+            summary = "Issue the HTTP key of a gateway",
+            description = "Institution administrators and platform administrators. Returns a new key for the edge "
+                    + "gateway (201). It is shown only once and replaces the previous one; 404 when the device does "
+                    + "not exist and 409 when it is not an active gateway."
+    )
+    @PostMapping("/{deviceId}/gateway-keys")
+    public ResponseEntity<GatewayKeyResource> issueGatewayKey(
+            @PathVariable @Positive Long deviceId
+    ) {
+        var key = commands.handle(new IssueGatewayKeyCommand(deviceId));
+
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(new GatewayKeyResource(deviceId, key.value()));
+    }
+
+    @Operation(
+            operationId = "replaceDevice",
+            summary = "Replace a device by a new one",
+            description = "Institution administrators and platform administrators. Retires the device and registers "
+                    + "the new hardware id, which inherits its parking lot and its space or access; the sensors of a "
+                    + "replaced gateway move to the new one, which needs its own key. Returns the new device (201); "
+                    + "404 when the device does not exist and 409 when it is decommissioned or the hardware id exists."
+    )
+    @PostMapping(
+            value = "/{deviceId}/replacements",
+            consumes = MediaType.APPLICATION_JSON_VALUE
+    )
+    public ResponseEntity<DeviceResource> replace(
+            @PathVariable @Positive Long deviceId,
+            @Valid @RequestBody ReplaceDeviceResource resource
+    ) {
+        var created = commands.handle(
+                new ReplaceDeviceCommand(
+                        deviceId,
+                        resource.hardwareId(),
+                        resource.firmwareVersion(),
+                        iam.getCurrentUser().userId()
+                )
+        );
+
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(
+                        DeviceResourceFromEntityAssembler
+                                .toResourceFromEntity(created)
+                );
     }
 
     @Operation(
@@ -209,15 +276,12 @@ public class DeviceController {
                 .toList();
     }
 
-    private Long currentInstitutionId() {
+    /** A platform administrator has no institution of its own: the parking lot gives it. */
+    private Long institutionScope(Long parkingLotId) {
         var user = iam.getCurrentUser();
 
-        if (user == null || user.institutionId() == null) {
-            throw new AccessDeniedException(
-                    "Institution-scoped user required."
-            );
-        }
-
-        return user.institutionId();
+        return user.institutionId() == null
+                ? queries.institutionOf(parkingLotId)
+                : user.institutionId();
     }
 }

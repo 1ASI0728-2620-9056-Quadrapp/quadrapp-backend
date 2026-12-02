@@ -1,5 +1,6 @@
 package com.upc.quadrapp.iam.infrastructure.persistence.jpa.adapters;
 
+import java.util.List;
 import com.upc.quadrapp.iam.application.internal.outboundservices.persistence.InstitutionPersistencePort;
 import com.upc.quadrapp.iam.domain.model.aggregates.Institution;
 import com.upc.quadrapp.iam.infrastructure.persistence.jpa.mappers.IamJpaMapper;
@@ -23,6 +24,11 @@ public class InstitutionPersistenceAdapter implements InstitutionPersistencePort
 
     @Override
     public Optional<Institution> findById(Long id) {return repository.findById(id).map(mapper::toDomain);
+    }
+
+    @Override
+    public List<Institution> findAll() {
+        return repository.findAll().stream().map(mapper::toDomain).toList();
     }
 
     @Override

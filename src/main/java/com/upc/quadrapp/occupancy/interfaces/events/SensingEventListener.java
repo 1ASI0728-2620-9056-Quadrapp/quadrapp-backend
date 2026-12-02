@@ -1,5 +1,8 @@
 package com.upc.quadrapp.occupancy.interfaces.events;
 
+import com.upc.quadrapp.occupancy.domain.model.commands.MarkSpaceUnknownCommand;
+import com.upc.quadrapp.occupancy.domain.model.valueobjects.UnknownReason;
+import com.upc.quadrapp.parkingsensing.domain.model.events.SensorBecameUnreachable;
 import com.upc.quadrapp.occupancy.domain.model.commands.RecordSensorEventCommand;
 import com.upc.quadrapp.occupancy.domain.model.valueobjects.OccupancyEventType;
 import com.upc.quadrapp.occupancy.domain.services.OccupancyCommandService;
@@ -49,6 +52,18 @@ public class SensingEventListener {
                 event.accessPointId(),
                 event.eventId(),
                 passageOf(event.direction()),
+                event.detectedAt()
+        ));
+    }
+
+    /** A silent sensor leaves its space UNKNOWN (TS10, scenario 2): it never counts as free. */
+    @ApplicationModuleListener
+    public void on(SensorBecameUnreachable event) {
+        commands.handle(new MarkSpaceUnknownCommand(
+                event.tenantId(),
+                event.parkingLotId(),
+                event.spaceId(),
+                event.gatewayDown() ? UnknownReason.GATEWAY_OFFLINE : UnknownReason.SENSOR_FAULT,
                 event.detectedAt()
         ));
     }

@@ -43,6 +43,13 @@ public class ParkingLotPersistenceAdapter
     }
 
     @Override
+    public List<ParkingLot> findAll() {
+        return repository.findAll().stream()
+                .map(mapper::toDomain)
+                .toList();
+    }
+
+    @Override
     public List<Long> findActiveIds() {
         return repository.findActiveIds();
     }

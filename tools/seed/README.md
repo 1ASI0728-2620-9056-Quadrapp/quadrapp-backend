@@ -22,7 +22,8 @@ The API has no `campus` attribute for the parking lot yet (decision D4), so the 
 
 - Python 3.12 or later.
 - The backend running (see the root `README.md`, "Run locally").
-- In local development, Mailpit: the backend sends the access codes and the invitation by email, and the seed reads them through the Mailpit HTTP API. `docker compose -f tools/docker-compose.dev.yml up -d` starts it (SMTP `127.0.0.1:1025`, HTTP `127.0.0.1:8025`).
+- To read the access codes without Docker or a mail server, start the backend with `MAIL_DELIVERY=log` and run the seed with `--code-source prompt`: the codes and the invitation token appear in the backend log (`[DEV MAIL]`) and you paste them.
+- Otherwise, Mailpit: the backend sends the access codes and the invitation by email, and the seed reads them through the Mailpit HTTP API. `docker compose -f tools/docker-compose.dev.yml up -d` starts it (SMTP `127.0.0.1:1025`, HTTP `127.0.0.1:8025`).
 
 ```bash
 python3 -m venv tools/.venv
@@ -65,7 +66,7 @@ Every option has an environment variable; arguments win over variables.
 | `--platform-admin-email` | `SEED_PLATFORM_ADMIN_EMAIL` | `platform-admin@quadrapp.test` |
 | `--platform-admin-token` | `SEED_PLATFORM_ADMIN_TOKEN` | none; an access token of a platform administrator skips its sign-in |
 | `--institution-name` | `SEED_INSTITUTION_NAME` | `Universidad Demo Quadrapp` |
-| `--institution-id` | `SEED_INSTITUTION_ID` | none; needed only when the institution exists but its administrator does not (the API cannot look institutions up by name) |
+| `--institution-id` | `SEED_INSTITUTION_ID` | none; reuses this institution |
 | `--domain` | `SEED_DOMAIN` | `campus.quadrapp.test` |
 | `--admin-email` | `SEED_ADMIN_EMAIL` | `admin@<domain>` |
 | `--admin-name` | `SEED_ADMIN_NAME` | `Administrador Demo` |
@@ -87,7 +88,7 @@ The default domain uses the reserved `.test` top-level domain, so no real mailbo
   "parkingLot": {"id": 1, "occupiedDebounceS": 5, "freedDebounceS": 5, "...": "..."},
   "zones": [{"id": 1, "name": "Norte", "levels": [{"id": 1, "name": "Nivel 1", "spaces": [{"id": 1, "label": "N1-01", "type": "ACCESSIBLE"}]}]}],
   "accesses": [{"id": 1, "name": "Puerta principal", "type": "BIDIRECTIONAL"}],
-  "gateways": [{"id": 1, "hardwareId": "demo-gw-01"}],
+  "gateways": [{"id": 1, "hardwareId": "demo-gw-01", "gatewayKey": "<secret, read by the edge>"}],
   "spaceSensors": [{"id": 2, "hardwareId": "demo-ss-n1-01", "spaceId": 1, "spaceLabel": "N1-01", "zone": "Norte", "level": "Nivel 1", "gatewayHardwareId": "demo-gw-01"}],
   "passSensors": [{"id": 34, "hardwareId": "demo-ps-01", "accessId": 1, "gatewayHardwareId": "demo-gw-01"}]
 }

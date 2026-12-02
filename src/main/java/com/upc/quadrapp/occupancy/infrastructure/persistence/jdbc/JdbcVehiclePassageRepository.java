@@ -1,5 +1,6 @@
 package com.upc.quadrapp.occupancy.infrastructure.persistence.jdbc;
 
+import java.util.Optional;
 import com.upc.quadrapp.occupancy.application.internal.outboundservices.persistence.VehiclePassagePersistencePort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -27,6 +28,24 @@ public class JdbcVehiclePassageRepository implements VehiclePassagePersistencePo
                 ON CONFLICT (event_id) DO NOTHING
                 """, eventId, tenantId, parkingLotId, accessPointId, entering ? "IN" : "OUT",
                 Timestamp.from(passedAt), Timestamp.from(recordedAt)) == 1;
+    }
+
+    @Override
+    public Optional<Flow> flowSince(Long parkingLotId, Instant since) {
+        return jdbc.query("""
+                SELECT COUNT(DISTINCT access.access_point_id) AS accesses,
+                       COUNT(*) FILTER (WHERE passage.direction = 'IN') AS entries,
+                       COUNT(*) FILTER (WHERE passage.direction = 'OUT') AS exits
+                FROM occupancy.lot_access_points access
+                LEFT JOIN occupancy.vehicle_passages passage
+                       ON passage.access_point_id = access.access_point_id
+                      AND passage.parking_lot_id = access.parking_lot_id
+                      AND passage.passed_at >= ?
+                WHERE access.parking_lot_id = ? AND access.flow_counting
+                """, (row, number) -> row.getLong("accesses") == 0
+                        ? Optional.<Flow>empty()
+                        : Optional.of(new Flow(row.getLong("entries"), row.getLong("exits"))),
+                Timestamp.from(since), parkingLotId).getFirst();
     }
 
     @Override

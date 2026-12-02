@@ -53,7 +53,8 @@ public class DeviceJpaEntity {
     )
     private String hardwareId;
 
-    @Column(name = "api_key_hash", length = 255)
+    // Written only by updateApiKeyHash: saving a report read before a key change must not undo it.
+    @Column(name = "api_key_hash", length = 255, insertable = false, updatable = false)
     private String apiKeyHash;
 
     @Enumerated(EnumType.STRING)

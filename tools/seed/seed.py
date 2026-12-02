@@ -337,10 +337,12 @@ def ensure_institution(platform: Api, config: Config) -> dict:
     response = platform.request("POST", "/api/v1/iam/institutions",
                                 body={"name": config.institution_name}, allow=(409,))
     if response.status_code == 409:
-        raise SeedError(
-            f"The institution '{config.institution_name}' already exists, but the API has no way to look it "
-            "up by name. Pass its id with --institution-id (or SEED_INSTITUTION_ID)."
-        )
+        found = platform.get("/api/v1/iam/institutions", params={"search": config.institution_name})
+        institution = find_by(found, "name", config.institution_name)
+        if institution is None:
+            raise SeedError(f"The institution '{config.institution_name}' exists but could not be read.")
+        log(f"Institution: reusing {institution['id']} ({institution['name']}).")
+        return institution
     institution = response.json()
     log(f"Institution: created {institution['id']} ({institution['name']}).")
     return institution
@@ -465,12 +467,24 @@ def ensure_device(admin: Api, lot_id: int, hardware_id: str, body: dict) -> tupl
     return admin.post("/api/v1/devices", {"parkingLotId": lot_id, "hardwareId": hardware_id, **body}), True
 
 
+def gateway_key(admin: Api, config: Config, gateway: dict, new: bool) -> str:
+    """Key of the edge gateway. A key is shown only once, so the one of the last output is kept."""
+    if not new and config.output.is_file():
+        previous = json.loads(config.output.read_text(encoding="utf-8"))
+        known = find_by(previous.get("gateways", []), "id", gateway["id"])
+        if previous.get("apiUrl") == config.api_url and known and known.get("gatewayKey"):
+            return known["gatewayKey"]
+    log(f"Gateway: issued a new key for {gateway['hardwareId']}.")
+    return admin.post(f"/api/v1/devices/{gateway['id']}/gateway-keys")["gatewayKey"]
+
+
 def ensure_devices(admin: Api, config: Config, lot_id: int, zones: list[dict], access: dict) -> dict:
     prefix = config.hardware_prefix
     gateway, new = ensure_device(admin, lot_id, f"{prefix}-gw-01", {
         "type": "GATEWAY", "reportIntervalSeconds": 60, "firmwareVersion": "sim-1.0"})
     log(f"Gateway: {'registered' if new else 'reusing'} {gateway['hardwareId']} ({gateway['id']}).")
-    gateway_out = {"id": gateway["id"], "hardwareId": gateway["hardwareId"]}
+    gateway_out = {"id": gateway["id"], "hardwareId": gateway["hardwareId"],
+                   "gatewayKey": gateway_key(admin, config, gateway, new)}
 
     space_sensors = []
     created = 0

@@ -1,5 +1,10 @@
 package com.upc.quadrapp.iam.interfaces.rest;
 
+import com.upc.quadrapp.iam.domain.model.commands.OnboardInstitutionCommand;
+import com.upc.quadrapp.iam.domain.model.commands.UpdateInstitutionCommand;
+import com.upc.quadrapp.iam.domain.model.queries.GetInstitutionDirectoryQuery;
+import com.upc.quadrapp.iam.domain.model.valueobjects.InstitutionStatus;
+import com.upc.quadrapp.iam.domain.services.InstitutionOnboardingService;
 import com.upc.quadrapp.iam.application.internal.outboundservices.security.CurrentUserService;
 
 import com.upc.quadrapp.iam.domain.model.commands.AddInstitutionDomainCommand;
@@ -39,6 +44,7 @@ import java.util.List;
 public class InstitutionsController {
 
     private final InstitutionCommandService institutionCommandService;
+    private final InstitutionOnboardingService institutionOnboardingService;
     private final InstitutionQueryService institutionQueryService;
     private final UserQueryService userQueryService;
     private final CurrentUserService currentUserService;
@@ -68,6 +74,89 @@ public class InstitutionsController {
                         InstitutionResourceFromEntityAssembler
                                 .toResourceFromEntity(institution)
                 );
+    }
+
+    @Operation(
+            operationId = "onboardInstitution",
+            summary = "Onboard an institution with its domains and first administrator",
+            description = "Platform administrators only. Creates the institution and its verified email domains and "
+                    + "invites the first administrator, all or nothing (201). 400 when the data is invalid or the "
+                    + "administrator's email is not in one of the domains, 403 for other roles and 409 when the "
+                    + "name, a domain or the email is already registered; then nothing is created."
+    )
+    @PostMapping(
+            value = "/onboardings",
+            consumes = MediaType.APPLICATION_JSON_VALUE
+    )
+    public ResponseEntity<InstitutionResource> onboard(
+            @Valid @RequestBody OnboardInstitutionResource resource
+    ) {
+        var institution = institutionOnboardingService.handle(
+                new OnboardInstitutionCommand(
+                        resource.name(),
+                        resource.domains(),
+                        resource.adminEmail(),
+                        currentUserService.requireAuthenticatedUserId()
+                )
+        );
+
+        return ResponseEntity
+                .status(HttpStatus.CREATED)
+                .body(
+                        InstitutionResourceFromEntityAssembler
+                                .toResourceFromEntity(institution)
+                );
+    }
+
+    @Operation(
+            operationId = "listInstitutions",
+            summary = "List the institutions of the platform",
+            description = "Platform administrators only (403 for other roles). Every institution by name, with its "
+                    + "domains and first administrator (200). search looks in the name, the domains and the first "
+                    + "administrator; status is ONBOARDING (no administrator accepted yet), ACTIVE or INACTIVE."
+    )
+    @GetMapping
+    public ResponseEntity<List<InstitutionDirectoryResource>> list(
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) InstitutionStatus status
+    ) {
+        return ResponseEntity.ok(
+                institutionQueryService.handle(
+                                new GetInstitutionDirectoryQuery(search, status)
+                        ).stream()
+                        .map(InstitutionDirectoryResource::from)
+                        .toList()
+        );
+    }
+
+    @Operation(
+            operationId = "updateInstitution",
+            summary = "Rename, activate or deactivate an institution",
+            description = "Platform administrators only. Changes the fields sent and returns the institution (200); "
+                    + "400 for invalid data or an unknown institution, 403 for other roles and 409 when the name "
+                    + "is already registered. The users of an inactive institution lose access."
+    )
+    @PatchMapping(
+            value = "/{institutionId}",
+            consumes = MediaType.APPLICATION_JSON_VALUE
+    )
+    public ResponseEntity<InstitutionResource> update(
+            @PathVariable Long institutionId,
+            @Valid @RequestBody UpdateInstitutionResource resource
+    ) {
+        var institution = institutionCommandService.handle(
+                new UpdateInstitutionCommand(
+                        institutionId,
+                        resource.name(),
+                        resource.active(),
+                        currentUserService.requireAuthenticatedUserId()
+                )
+        );
+
+        return ResponseEntity.ok(
+                InstitutionResourceFromEntityAssembler
+                        .toResourceFromEntity(institution)
+        );
     }
 
     @Operation(

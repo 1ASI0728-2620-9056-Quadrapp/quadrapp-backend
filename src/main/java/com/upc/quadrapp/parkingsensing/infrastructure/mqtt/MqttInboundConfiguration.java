@@ -20,11 +20,6 @@ import java.time.Clock;
 public class MqttInboundConfiguration {
 
     @Bean
-    public SensorReadingTranslator sensorReadingTranslator() {
-        return new SensorReadingTranslator();
-    }
-
-    @Bean
     public MqttInboundListener mqttInboundListener(
             SensorReadingTranslator translator, SensorReadingCommandService readings,
             RejectedReadingStorePort rejected, @Qualifier("parkingSensingClock") Clock clock,

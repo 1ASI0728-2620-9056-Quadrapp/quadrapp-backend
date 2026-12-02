@@ -1,5 +1,6 @@
 package com.upc.quadrapp.iam.infrastructure.mail.smtp.services;
 
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import com.upc.quadrapp.iam.application.internal.outboundservices.mail.InvitationDeliveryService;
 
 import lombok.RequiredArgsConstructor;
@@ -12,6 +13,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 
 @Component
+@ConditionalOnProperty(name = "quadrapp.mail.delivery", havingValue = "smtp", matchIfMissing = true)
 @RequiredArgsConstructor
 public class SmtpInvitationDeliveryService implements InvitationDeliveryService {
 

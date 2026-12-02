@@ -28,7 +28,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * A database created before module schemas existed keeps the IAM tables in {@code public}.
  * Migrating it must keep the existing data instead of hiding it behind new empty tables.
  */
-@Testcontainers
+@Testcontainers(disabledWithoutDocker = true)
 class LegacyPublicSchemaUpgradeIntegrationTest {
 
     private static final String SCHEMA = IamSchemaMigrationConfiguration.SCHEMA;

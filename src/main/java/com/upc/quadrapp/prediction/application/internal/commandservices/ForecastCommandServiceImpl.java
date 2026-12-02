@@ -3,11 +3,13 @@ package com.upc.quadrapp.prediction.application.internal.commandservices;
 import com.upc.quadrapp.iam.interfaces.acl.IamContextFacade;
 import com.upc.quadrapp.occupancy.interfaces.acl.OccupancyContextFacade;
 import com.upc.quadrapp.parkingconfiguration.interfaces.acl.ParkingConfigurationContextFacade;
+import com.upc.quadrapp.prediction.application.internal.outboundservices.events.PredictionEventPublisherPort;
 import com.upc.quadrapp.prediction.application.internal.outboundservices.model.PredictionModelPort;
 import com.upc.quadrapp.prediction.application.internal.outboundservices.persistence.ForecastPersistencePort;
 import com.upc.quadrapp.prediction.application.internal.outboundservices.realtime.ForecastRealtimePort;
 import com.upc.quadrapp.prediction.domain.model.aggregates.Forecast;
 import com.upc.quadrapp.prediction.domain.model.commands.GenerateForecastsCommand;
+import com.upc.quadrapp.prediction.domain.model.events.SaturationForecasted;
 import com.upc.quadrapp.prediction.domain.model.exceptions.PredictionNotFoundException;
 import com.upc.quadrapp.prediction.domain.model.valueobjects.ForecastHorizon;
 import com.upc.quadrapp.prediction.domain.model.valueobjects.ForecastTrigger;
@@ -33,6 +35,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -70,6 +73,7 @@ public class ForecastCommandServiceImpl implements ForecastCommandService {
     private final IamContextFacade iam;
     private final PredictionModelPort model;
     private final ForecastRealtimePort realtime;
+    private final PredictionEventPublisherPort events;
     private final ForecastDomainService domain;
     private final TransactionOperations transactions;
     private final Clock clock;
@@ -82,6 +86,7 @@ public class ForecastCommandServiceImpl implements ForecastCommandService {
             IamContextFacade iam,
             PredictionModelPort model,
             ForecastRealtimePort realtime,
+            PredictionEventPublisherPort events,
             ForecastDomainService domain,
             PlatformTransactionManager transactionManager,
             @Qualifier("parkingSensingClock") Clock clock,
@@ -93,6 +98,7 @@ public class ForecastCommandServiceImpl implements ForecastCommandService {
         this.iam = iam;
         this.model = model;
         this.realtime = realtime;
+        this.events = events;
         this.domain = domain;
         // Every run and every evaluation commits on its own (REQUIRES_NEW), also when called from a
         // listener's transaction: a lot or forecast that fails never rolls back the others.
@@ -240,6 +246,7 @@ public class ForecastCommandServiceImpl implements ForecastCommandService {
                     throw new IllegalStateException("Cannot forecast occupancy when all spaces are unknown.");
                 }
                 realtime.forecastsGenerated(lot.parkingLotId(), saved);
+                publishSaturationIfExpected(lot, saved);
                 return Optional.of(saved);
             });
         } catch (DataIntegrityViolationException exception) {
@@ -336,6 +343,28 @@ public class ForecastCommandServiceImpl implements ForecastCommandService {
     private static Instant floor(Instant instant, Duration step) {
         long seconds = step.toSeconds();
         return Instant.ofEpochSecond(Math.floorDiv(instant.getEpochSecond(), seconds) * seconds);
+    }
+
+    /**
+     * Publishes {@link SaturationForecasted} in the run's transaction when any horizon expects
+     * saturation, so Notifications receives it only if the run was saved.
+     */
+    private void publishSaturationIfExpected(LotProfile lot, List<Forecast> run) {
+        run.stream()
+                .filter(forecast -> forecast.saturationExpectedAt() != null)
+                .min(Comparator.comparing(Forecast::saturationExpectedAt))
+                .ifPresent(first -> events.publish(new SaturationForecasted(
+                        lot.institutionId(),
+                        lot.parkingLotId(),
+                        first.runId(),
+                        first.saturationExpectedAt(),
+                        run.stream()
+                                .map(Forecast::expectedOccupancyPct)
+                                .max(Comparator.naturalOrder())
+                                .orElse(first.expectedOccupancyPct()),
+                        lot.saturationThresholdPct(),
+                        first.generatedAt()
+                )));
     }
 
     private record LotProfile(
