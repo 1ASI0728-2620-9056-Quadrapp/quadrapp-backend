@@ -135,10 +135,10 @@ public class DeviceController {
     )
     @GetMapping("/health")
     public ResponseEntity<DeviceHealthResource> health(
-            @RequestParam @Positive Long lotId
+            @RequestParam @Positive Long parkingLotId
     ) {
         return ResponseEntity.ok(
-                DeviceHealthResource.from(queries.handle(new GetDeviceHealthQuery(lotId)))
+                DeviceHealthResource.from(queries.handle(new GetDeviceHealthQuery(parkingLotId)))
         );
     }
 

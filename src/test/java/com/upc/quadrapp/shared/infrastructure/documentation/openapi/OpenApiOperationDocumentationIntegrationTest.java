@@ -75,4 +75,30 @@ class OpenApiOperationDocumentationIntegrationTest {
         assertThat(operations).as("documented operations").isPositive();
         assertThat(problems).as("operations without readable documentation").isEmpty();
     }
+
+    @Test
+    void operationsThatAnswerWithoutA200DocumentTheirSuccessStatus() throws Exception {
+        String json = mvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        Map<String, Object> exportReport = JsonPath.read(json, "$.paths['/api/v1/analytics/reports'].post.responses");
+        Map<String, Object> updateDomain = JsonPath.read(
+                json, "$.paths['/api/v1/iam/institutions/{institutionId}/domains/{domainId}'].patch.responses");
+
+        assertThat(exportReport).as("POST /analytics/reports responses").containsKey("202");
+        assertThat(updateDomain).as("PATCH …/domains/{domainId} responses").containsKeys("200", "204");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void deviceHealthTakesTheParkingLotIdQueryParameter() throws Exception {
+        String json = mvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        List<String> names = JsonPath.read(json, "$.paths['/api/v1/devices/health'].get.parameters[*].name");
+
+        assertThat(names).containsExactly("parkingLotId");
+    }
 }

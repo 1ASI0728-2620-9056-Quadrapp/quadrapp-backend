@@ -93,7 +93,7 @@ class GatewayIngestionAndConsolesIntegrationTest {
         eventually("OCCUPIED");
 
         as(layout.userId);
-        getAs("/api/v1/devices/health?lotId=" + layout.parkingLotId)
+        getAs("/api/v1/devices/health?parkingLotId=" + layout.parkingLotId)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.serverTime").exists())
                 .andExpect(jsonPath("$.devices[1].batteryPct").value(90))
@@ -113,7 +113,7 @@ class GatewayIngestionAndConsolesIntegrationTest {
                 .andExpect(jsonPath("$.unavailable[0]").value("saturation"));
 
         as(driver);
-        getAs("/api/v1/devices/health?lotId=" + layout.parkingLotId).andExpect(status().isForbidden());
+        getAs("/api/v1/devices/health?parkingLotId=" + layout.parkingLotId).andExpect(status().isForbidden());
         getAs("/api/v1/parking-lots/" + layout.parkingLotId + "/overview").andExpect(status().isForbidden());
     }
 
