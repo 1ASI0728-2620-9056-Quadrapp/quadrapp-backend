@@ -1,0 +1,58 @@
+{
+  "version": "v1",
+  "evaluation": {
+    "15": {
+      "model": 1.2,
+      "persistence": 1.91,
+      "weeklySlotAverage": 3.13,
+      "maxOnnxVsSklearnGap": 0.0
+    },
+    "30": {
+      "model": 1.6,
+      "persistence": 3.4,
+      "weeklySlotAverage": 3.13,
+      "maxOnnxVsSklearnGap": 0.0
+    },
+    "45": {
+      "model": 1.92,
+      "persistence": 4.82,
+      "weeklySlotAverage": 3.13,
+      "maxOnnxVsSklearnGap": 0.0
+    },
+    "60": {
+      "model": 2.11,
+      "persistence": 6.2,
+      "weeklySlotAverage": 3.13,
+      "maxOnnxVsSklearnGap": 0.0
+    }
+  },
+  "data": {
+    "weeks": 12,
+    "holdoutWeeks": 2,
+    "seed": 20261203,
+    "start": "2026-08-31",
+    "lots": [
+      {
+        "name": "seed-lot",
+        "spaces": 32,
+        "demand": 1.0
+      },
+      {
+        "name": "medium-lot",
+        "spaces": 80,
+        "demand": 0.9
+      },
+      {
+        "name": "large-lot",
+        "spaces": 150,
+        "demand": 0.8
+      }
+    ],
+    "campusEvents": 32,
+    "trainingRows": 302220,
+    "heldOutRows": 60300,
+    "snapshotGranularityMinutes": 1,
+    "timeZone": "America/Lima"
+  },
+  "note": "MAE in percentage points on the held-out weeks, every minute of every lot. weeklySlotAverage is the backend fallback used when no model is loaded."
+}

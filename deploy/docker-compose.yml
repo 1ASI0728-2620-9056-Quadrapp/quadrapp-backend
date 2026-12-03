@@ -66,6 +66,12 @@ services:
       QUADRAPP_MQTT_PASSWORD: ${MQTT_BACKEND_PASSWORD:?set MQTT_BACKEND_PASSWORD in .env}
       QUADRAPP_MQTT_CLIENT_ID: ${QUADRAPP_MQTT_CLIENT_ID:-quadrapp-backend-1}
       QUADRAPP_MQTT_SHARED_GROUP: ${QUADRAPP_MQTT_SHARED_GROUP:-sensing}
+      # Forecasting model (model-vN.onnx + model-vN.json). The backend loads the highest N and
+      # checks the directory again every minute; without a model it uses the statistical fallback.
+      PREDICTION_MODEL_DIR: /app/models
+    volumes:
+      # Defaults to the model committed in tools/model/out of this checkout (see deploy/README.md).
+      - ${PREDICTION_MODEL_HOST_DIR:-../tools/model/out}:/app/models:ro
     mem_limit: 896m
     logging: *logging
 
