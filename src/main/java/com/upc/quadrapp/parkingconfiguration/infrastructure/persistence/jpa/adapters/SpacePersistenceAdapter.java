@@ -7,6 +7,7 @@ import com.upc.quadrapp.parkingconfiguration.infrastructure.persistence.jpa.repo
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Optional;
@@ -24,6 +25,24 @@ public class SpacePersistenceAdapter
         return mapper.toDomain(
                 repository.save(mapper.toJpa(value))
         );
+    }
+
+    @Override
+    @Transactional
+    public Space updateDefinition(Space value) {
+        if (repository.updateDefinition(
+                value.getId(),
+                value.getLabel(),
+                value.getType(),
+                value.isActive(),
+                value.getUpdatedAt()
+        ) == 0) {
+            throw new IllegalStateException("Space was not found while updating it.");
+        }
+
+        return repository.findById(value.getId())
+                .map(mapper::toDomain)
+                .orElseThrow();
     }
 
     @Override

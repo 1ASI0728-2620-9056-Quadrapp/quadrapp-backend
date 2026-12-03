@@ -26,6 +26,14 @@ public interface ParkingLotPersistencePort {
      */
     ParkingLot publishLayout(Long id, Instant publishedAt);
 
+    /**
+     * Advances the layout version of the lot by one only while it still equals
+     * {@code baseVersion}, checked in the same atomic update, so two publications from the same
+     * base never both succeed. Throws {@code LayoutVersionConflictException} and changes nothing
+     * when the base is no longer current.
+     */
+    ParkingLot publishLayout(Long id, int baseVersion, Instant publishedAt);
+
     boolean existsByInstitutionIdAndName(
             Long institutionId,
             String name
