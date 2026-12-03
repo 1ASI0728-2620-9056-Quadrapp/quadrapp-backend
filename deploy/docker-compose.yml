@@ -47,6 +47,8 @@ services:
       JWT_SECRET_BASE64: ${JWT_SECRET_BASE64:?set JWT_SECRET_BASE64 in .env}
       OTP_HASH_PEPPER_BASE64: ${OTP_HASH_PEPPER_BASE64:?set OTP_HASH_PEPPER_BASE64 in .env}
       INVITATION_URL_BASE: ${INVITATION_URL_BASE:?set INVITATION_URL_BASE in .env}
+      # Browser origins allowed by CORS (web console), comma-separated.
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:4200,http://localhost:5173}
       # Brevo SMTP relay. application.properties turns SMTP auth and STARTTLS off for Mailpit,
       # so they are turned back on here.
       MAIL_HOST: ${MAIL_HOST:-smtp-relay.brevo.com}
