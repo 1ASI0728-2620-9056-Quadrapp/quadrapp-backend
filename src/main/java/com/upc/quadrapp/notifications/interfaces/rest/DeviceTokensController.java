@@ -4,13 +4,14 @@ import com.upc.quadrapp.notifications.domain.model.commands.RegisterDeviceTokenC
 import com.upc.quadrapp.notifications.domain.model.commands.UnregisterDeviceTokenCommand;
 import com.upc.quadrapp.notifications.domain.services.DeviceTokenCommandService;
 import com.upc.quadrapp.notifications.interfaces.rest.resources.RegisterDeviceTokenResource;
-import com.upc.quadrapp.notifications.interfaces.rest.resources.UnregisterDeviceTokenResource;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -37,12 +38,12 @@ public class DeviceTokensController {
         return ResponseEntity.noContent().build();
     }
 
-    @Operation(operationId = "unregisterDeviceToken", summary = "Unregister a push token",
-            description = "Public (no session needed), so the app can retry after signing out. Body: { token }. "
-                    + "204; idempotent, an unknown token is already unregistered.")
-    @PostMapping(value = "/unregister", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<Void> unregister(@Valid @RequestBody UnregisterDeviceTokenResource resource) {
-        tokens.handle(new UnregisterDeviceTokenCommand(resource.token()));
+    @Operation(operationId = "deleteDeviceToken", summary = "Delete a push token",
+            description = "Public (no session needed): the token itself is the device secret, so the app can "
+                    + "delete it after signing out. 204; idempotent, an unknown token is already deleted.")
+    @DeleteMapping("/{token}")
+    public ResponseEntity<Void> delete(@PathVariable String token) {
+        tokens.handle(new UnregisterDeviceTokenCommand(token));
         return ResponseEntity.noContent().build();
     }
 }

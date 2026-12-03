@@ -25,28 +25,11 @@ public class PeakHoursAnalyzer {
     public static final int PEAK_COUNT = 5;
 
     public Result analyze(List<OccupancyBucket> hourlyBuckets) {
-        int daysWithData = (int) hourlyBuckets.stream()
-                .map(bucket -> bucket.start().toLocalDate())
-                .distinct()
-                .count();
+        int daysWithData = daysWithData(hourlyBuckets);
         if (daysWithData < MINIMUM_DAYS) {
             return new Result(false, daysWithData, List.of(), List.of());
         }
-
-        Map<SlotKey, List<OccupancyBucket>> bySlot = hourlyBuckets.stream()
-                .collect(Collectors.groupingBy(
-                        bucket -> new SlotKey(bucket.start().getDayOfWeek(), bucket.start().getHour()),
-                        TreeMap::new,
-                        Collectors.toList()
-                ));
-        List<HourlySlot> profile = bySlot.entrySet().stream()
-                .map(entry -> new HourlySlot(
-                        entry.getKey().dayOfWeek(),
-                        entry.getKey().hour(),
-                        average(entry.getValue()),
-                        (int) entry.getValue().stream().map(bucket -> bucket.start().toLocalDate()).distinct().count()
-                ))
-                .toList();
+        List<HourlySlot> profile = profile(hourlyBuckets);
         List<HourlySlot> peaks = profile.stream()
                 .sorted(Comparator.comparing(HourlySlot::averageOccupancyPct).reversed()
                         .thenComparing(HourlySlot::dayOfWeek)
@@ -54,6 +37,35 @@ public class PeakHoursAnalyzer {
                 .limit(PEAK_COUNT)
                 .toList();
         return new Result(true, daysWithData, peaks, profile);
+    }
+
+    /** Number of distinct local days with at least one hourly bucket. */
+    public int daysWithData(List<OccupancyBucket> hourlyBuckets) {
+        return (int) hourlyBuckets.stream()
+                .map(bucket -> bucket.start().toLocalDate())
+                .distinct()
+                .count();
+    }
+
+    /**
+     * Average occupancy of every weekday-hour slot with data, ordered by weekday and hour, with
+     * the days each slot had data (the demand patterns).
+     */
+    public List<HourlySlot> profile(List<OccupancyBucket> hourlyBuckets) {
+        Map<SlotKey, List<OccupancyBucket>> bySlot = hourlyBuckets.stream()
+                .collect(Collectors.groupingBy(
+                        bucket -> new SlotKey(bucket.start().getDayOfWeek(), bucket.start().getHour()),
+                        TreeMap::new,
+                        Collectors.toList()
+                ));
+        return bySlot.entrySet().stream()
+                .map(entry -> new HourlySlot(
+                        entry.getKey().dayOfWeek(),
+                        entry.getKey().hour(),
+                        average(entry.getValue()),
+                        (int) entry.getValue().stream().map(bucket -> bucket.start().toLocalDate()).distinct().count()
+                ))
+                .toList();
     }
 
     private static BigDecimal average(List<OccupancyBucket> buckets) {

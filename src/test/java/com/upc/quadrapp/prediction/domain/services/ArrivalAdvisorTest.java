@@ -7,6 +7,7 @@ import com.upc.quadrapp.prediction.domain.model.valueobjects.ArrivalCategory;
 import com.upc.quadrapp.prediction.domain.model.valueobjects.ConfidenceLevel;
 import com.upc.quadrapp.prediction.domain.model.valueobjects.ForecastMethod;
 import com.upc.quadrapp.prediction.domain.model.valueobjects.ForecastTrigger;
+import com.upc.quadrapp.prediction.domain.model.valueobjects.NextAvailability;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -22,6 +23,16 @@ class ArrivalAdvisorTest {
     private static final Instant GENERATED = Instant.parse("2026-11-14T15:00:00Z");
     private static final Instant NOW = GENERATED.plusSeconds(120);
     private final ArrivalAdvisor advisor = new ArrivalAdvisor(AdvisoryPolicy.DEFAULT);
+
+    @Test
+    void theNextAvailabilityRangeComesFromTheExitRateWithAtLeastOneMinute() {
+        // 15 minutes / 3 exits = 5, widened by the 0.5 spread to 2.5-7.5 and rounded outwards.
+        assertThat(advisor.estimateNextAvailability(0, 3, 15)).isEqualTo(NextAvailability.estimated(2, 8));
+        // 15 minutes / 30 exits = 0.5: the range never goes below 1 minute.
+        assertThat(advisor.estimateNextAvailability(0, 30, 15)).isEqualTo(NextAvailability.estimated(1, 1));
+        assertThat(advisor.estimateNextAvailability(1, 30, 15)).isEqualTo(NextAvailability.notNeeded());
+        assertThat(advisor.estimateNextAvailability(0, 0, 15)).isEqualTo(NextAvailability.noExits());
+    }
 
     @Test
     void usesTheSmallestValidHorizonThatCoversTheEta() {

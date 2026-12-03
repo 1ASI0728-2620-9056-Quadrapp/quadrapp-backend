@@ -6,7 +6,6 @@ import com.upc.quadrapp.notifications.application.internal.outboundservices.pers
 import com.upc.quadrapp.notifications.domain.model.aggregates.AlertSubscription;
 import com.upc.quadrapp.notifications.domain.model.commands.CreateAlertSubscriptionCommand;
 import com.upc.quadrapp.notifications.domain.model.commands.DeleteAlertSubscriptionCommand;
-import com.upc.quadrapp.notifications.domain.model.commands.SetAlertSubscriptionActiveCommand;
 import com.upc.quadrapp.notifications.domain.model.exceptions.DuplicateAlertSubscriptionException;
 import com.upc.quadrapp.notifications.domain.model.exceptions.NotificationNotFoundException;
 import com.upc.quadrapp.notifications.domain.services.AlertSubscriptionCommandService;
@@ -51,25 +50,9 @@ public class AlertSubscriptionCommandServiceImpl implements AlertSubscriptionCom
 
     @Override
     @Transactional
-    public AlertSubscription handle(SetAlertSubscriptionActiveCommand command) {
-        var subscription = mine(command.subscriptionId());
-        if (command.active() && !subscription.isActive()) {
-            requireNoActiveDuplicate(subscription);
-        }
-        subscription.setActive(command.active(), clock.instant());
-        return subscriptions.save(subscription);
-    }
-
-    @Override
-    @Transactional
     public void handle(DeleteAlertSubscriptionCommand command) {
         subscriptions.findByIdAndUserId(command.subscriptionId(), identity.currentUser().userId())
                 .ifPresent(subscription -> subscriptions.delete(subscription.getId()));
-    }
-
-    private AlertSubscription mine(Long subscriptionId) {
-        return subscriptions.findByIdAndUserId(subscriptionId, identity.currentUser().userId())
-                .orElseThrow(() -> new NotificationNotFoundException("Subscription not found."));
     }
 
     private void requireNoActiveDuplicate(AlertSubscription candidate) {
