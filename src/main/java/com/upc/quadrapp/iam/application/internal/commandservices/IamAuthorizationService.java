@@ -136,13 +136,5 @@ public class IamAuthorizationService {
         return actor.getRole() == Roles.ADMIN &&
                 Objects.equals(actor.getInstitutionId(), target.getInstitutionId());
     }
-
-    public void requireSelf(User actor, Long userId) {
-        if (!Objects.equals(actor.getId(), userId)) {
-            throw new AccessDeniedException(
-                    "Users can only modify their own preferences."
-            );
-        }
-    }
 }
 

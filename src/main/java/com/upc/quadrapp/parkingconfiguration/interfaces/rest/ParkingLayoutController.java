@@ -1,6 +1,7 @@
 
 package com.upc.quadrapp.parkingconfiguration.interfaces.rest;
 
+import com.upc.quadrapp.parkingconfiguration.domain.model.commands.PublishLayoutCommand;
 import com.upc.quadrapp.parkingconfiguration.domain.model.queries.*;
 import com.upc.quadrapp.parkingconfiguration.domain.services.ParkingConfigurationCommandService;
 import com.upc.quadrapp.parkingconfiguration.domain.services.ParkingConfigurationQueryService;
@@ -13,6 +14,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -24,7 +26,7 @@ import java.util.List;
 @RestController
 @RequiredArgsConstructor
 @RequestMapping(produces = MediaType.APPLICATION_JSON_VALUE)
-@Tag(name = "Parking Layout", description = "Create and query zones, levels, and parking spaces.")
+@Tag(name = "Parking Layout", description = "Create and query zones, levels and parking spaces, and read and publish the layout.")
 public class ParkingLayoutController {
 
     private final ParkingConfigurationCommandService commands;
@@ -51,7 +53,7 @@ public class ParkingLayoutController {
         );
 
         return ResponseEntity
-                .status(HttpStatus.CREATED)
+                .created(Locations.of("/api/v1/zones/{id}", created.getId()))
                 .body(
                         ParkingConfigurationResourceFromEntityAssembler
                                 .toResourceFromEntity(created)
@@ -103,7 +105,7 @@ public class ParkingLayoutController {
         );
 
         return ResponseEntity
-                .status(HttpStatus.CREATED)
+                .created(Locations.of("/api/v1/levels/{id}", created.getId()))
                 .body(
                         ParkingConfigurationResourceFromEntityAssembler
                                 .toResourceFromEntity(created)
@@ -155,7 +157,7 @@ public class ParkingLayoutController {
         );
 
         return ResponseEntity
-                .status(HttpStatus.CREATED)
+                .created(Locations.of("/api/v1/spaces/{id}", created.getId()))
                 .body(
                         ParkingConfigurationResourceFromEntityAssembler
                                 .toResourceFromEntity(created)
@@ -184,5 +186,91 @@ public class ParkingLayoutController {
                         )
                         .toList()
         );
+    }
+
+    @Operation(
+            operationId = "getParkingLayout",
+            summary = "Get the layout of a parking lot",
+            description = "Any user of the institution that owns the parking lot, drivers included. Returns its "
+                    + "zones, levels, active spaces and accesses with the layout version, which is also the "
+                    + "ETag (200); 304 without a body when If-None-Match holds the current ETag and 404 when "
+                    + "the parking lot does not exist or belongs to another institution. Space status is not "
+                    + "included; Occupancy delivers it."
+    )
+    @GetMapping("/api/v1/parking-lots/{parkingLotId}/layout")
+    public ResponseEntity<ParkingLayoutResource> getLayout(
+            @PathVariable Long parkingLotId,
+            @RequestHeader(value = HttpHeaders.IF_NONE_MATCH, required = false) String ifNoneMatch
+    ) {
+        var layout = queries.handle(
+                new GetParkingLayoutQuery(parkingLotId)
+        );
+
+        String etag = etagOf(layout.parkingLot().getLayoutVersion());
+
+        if (matches(ifNoneMatch, etag)) {
+            return ResponseEntity.status(HttpStatus.NOT_MODIFIED)
+                    .eTag(etag)
+                    .build();
+        }
+
+        return ResponseEntity.ok()
+                .eTag(etag)
+                .body(
+                        ParkingConfigurationResourceFromEntityAssembler
+                                .toResourceFromLayout(layout)
+                );
+    }
+
+    @Operation(
+            operationId = "publishParkingLayout",
+            summary = "Publish the layout of a parking lot",
+            description = "Institution administrators. Publishes the current zones, levels, spaces and accesses "
+                    + "as the next layout version, so the apps download it again (201, with the layout's "
+                    + "Location and the new ETag); 403 for other roles, 404 when the parking lot does not "
+                    + "exist or belongs to another institution and 422 when the layout has no spaces."
+    )
+    @PostMapping("/api/v1/parking-lots/{parkingLotId}/layout/publications")
+    public ResponseEntity<ParkingLayoutResource> publishLayout(
+            @PathVariable Long parkingLotId
+    ) {
+        var published = commands.handle(
+                new PublishLayoutCommand(parkingLotId)
+        );
+
+        var layout = queries.handle(
+                new GetParkingLayoutQuery(published.getId())
+        );
+
+        return ResponseEntity
+                .created(Locations.of("/api/v1/parking-lots/{id}/layout", published.getId()))
+                .eTag(etagOf(published.getLayoutVersion()))
+                .body(
+                        ParkingConfigurationResourceFromEntityAssembler
+                                .toResourceFromLayout(layout)
+                );
+    }
+
+    private static String etagOf(int layoutVersion) {
+        return "\"" + layoutVersion + "\"";
+    }
+
+    /** If-None-Match holds the ETag, alone, in a list, weak or as {@code *}. */
+    private static boolean matches(String ifNoneMatch, String etag) {
+        if (ifNoneMatch == null || ifNoneMatch.isBlank()) {
+            return false;
+        }
+
+        for (String candidate : ifNoneMatch.split(",")) {
+            String value = candidate.trim();
+            if (value.startsWith("W/")) {
+                value = value.substring(2);
+            }
+            if (value.equals("*") || value.equals(etag)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

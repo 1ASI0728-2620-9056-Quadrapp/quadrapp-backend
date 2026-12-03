@@ -1,5 +1,6 @@
 package com.upc.quadrapp.parkingconfiguration.application.internal.commandservices;
 
+import com.upc.quadrapp.parkingconfiguration.domain.model.exceptions.LayoutNotPublishableException;
 import com.upc.quadrapp.parkingconfiguration.domain.model.exceptions.ParkingConfigurationNotFoundException;
 import com.upc.quadrapp.parkingconfiguration.application.internal.outboundservices.authorization.ParkingConfigurationAuthorizationPort;
 import com.upc.quadrapp.parkingconfiguration.application.internal.outboundservices.persistence.*;
@@ -8,6 +9,8 @@ import com.upc.quadrapp.parkingconfiguration.domain.model.aggregates.ParkingLot;
 import com.upc.quadrapp.parkingconfiguration.domain.model.commands.*;
 import com.upc.quadrapp.parkingconfiguration.domain.model.entities.*;
 import com.upc.quadrapp.parkingconfiguration.domain.services.ParkingConfigurationCommandService;
+
+import java.time.Instant;
 
 public final class ParkingConfigurationCommandServiceImpl
         implements ParkingConfigurationCommandService {
@@ -204,6 +207,93 @@ public final class ParkingConfigurationCommandServiceImpl
         }
 
         return accesses.save(value);
+    }
+
+    @Override
+    public ParkingLot handle(UpdateParkingLotCommand command) {
+
+        ParkingLot lot = requireLot(command.parkingLotId(), "Parking lot not found.");
+
+        authorization.requireInstitutionWrite(
+                lot.getInstitutionId()
+        );
+
+        ParkingLot value = lot.update(command);
+
+        if (!value.getName().equals(lot.getName()) &&
+                lots.existsByInstitutionIdAndName(
+                        lot.getInstitutionId(),
+                        value.getName()
+                )) {
+            throw new IllegalStateException(
+                    "Parking lot name already exists in this institution."
+            );
+        }
+
+        return lots.save(value);
+    }
+
+    @Override
+    public Access handle(UpdateAccessCommand command) {
+
+        Access access = accesses.findById(command.accessId())
+                .orElseThrow(
+                        () -> new ParkingConfigurationNotFoundException(
+                                "Access not found."
+                        )
+                );
+
+        ParkingLot lot = requireLot(access.getParkingLotId(), "Access not found.");
+
+        authorization.requireInstitutionWrite(
+                lot.getInstitutionId()
+        );
+
+        Access value = access.update(
+                command.name(),
+                command.type(),
+                command.flowCountingEnabled()
+        );
+
+        if (!value.getName().equals(access.getName()) &&
+                accesses.existsByParkingLotIdAndName(
+                        lot.getId(),
+                        value.getName()
+                )) {
+            throw new IllegalStateException(
+                    "Access name already exists in this parking lot."
+            );
+        }
+
+        return accesses.save(value);
+    }
+
+    @Override
+    public ParkingLot handle(PublishLayoutCommand command) {
+
+        ParkingLot lot = requireLot(command.parkingLotId(), "Parking lot not found.");
+
+        authorization.requireInstitutionWrite(
+                lot.getInstitutionId()
+        );
+
+        if (!hasActiveSpaces(lot)) {
+            throw new LayoutNotPublishableException(
+                    "The layout has no spaces to publish."
+            );
+        }
+
+        return lots.publishLayout(
+                lot.getId(),
+                Instant.now()
+        );
+    }
+
+    private boolean hasActiveSpaces(ParkingLot lot) {
+        return zones.findByParkingLotId(lot.getId()).stream()
+                .flatMap(zone -> levels.findByZoneId(zone.getId()).stream())
+                .flatMap(level -> spaces.findByLevelId(level.getId()).stream())
+                .anyMatch(Space::isActive);
     }
 
     /**

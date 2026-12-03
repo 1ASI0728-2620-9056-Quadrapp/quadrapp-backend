@@ -402,18 +402,6 @@ public class User {
         this.updatedAt = now;
     }
 
-    public void updateNotificationPreferences(
-            NotificationPreferences preferences,
-            Instant now
-    ) {
-        Objects.requireNonNull(now, "Timestamp is required.");
-
-        this.notificationPreferences = Objects.requireNonNull(
-                preferences, "Notification preferences are required."
-        );
-        this.updatedAt = now;
-    }
-
     private void validateInstitution() {
         boolean platformAdmin = role == Roles.PLATFORM_ADMIN;
         boolean withoutInstitution = institutionId == null;

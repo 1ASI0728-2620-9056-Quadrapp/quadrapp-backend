@@ -2,15 +2,15 @@ package com.upc.quadrapp.iam.interfaces.rest;
 
 import com.upc.quadrapp.iam.application.internal.outboundservices.security.CurrentUserService;
 
-import com.upc.quadrapp.iam.domain.model.commands.UpdateNotificationPreferencesCommand;
+import com.upc.quadrapp.iam.domain.model.commands.ChangeUserRoleCommand;
 import com.upc.quadrapp.iam.domain.model.queries.GetUserByEmailQuery;
 import com.upc.quadrapp.iam.domain.model.queries.GetUserByIdQuery;
+import com.upc.quadrapp.iam.domain.model.valueobjects.Roles;
 import com.upc.quadrapp.iam.domain.services.UserCommandService;
 import com.upc.quadrapp.iam.domain.services.UserQueryService;
 
-import com.upc.quadrapp.iam.interfaces.rest.resources.NotificationPreferencesResource;
+import com.upc.quadrapp.iam.interfaces.rest.resources.UpdateUserResource;
 import com.upc.quadrapp.iam.interfaces.rest.resources.UserResource;
-import com.upc.quadrapp.iam.interfaces.rest.transform.NotificationPreferencesFromResourceAssembler;
 import com.upc.quadrapp.iam.interfaces.rest.transform.UserResourceFromEntityAssembler;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -29,7 +29,7 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @RequiredArgsConstructor
 @RequestMapping(value = "/api/v1/iam/users", produces = MediaType.APPLICATION_JSON_VALUE)
-@Tag(name = "Users", description = "Institutional user queries and preferences")
+@Tag(name = "Users", description = "Institutional user queries and role changes")
 public class UsersController {
 
     private final UserQueryService userQueryService;
@@ -107,28 +107,33 @@ public class UsersController {
     }
 
     @Operation(
-            operationId = "updateNotificationPreferences",
-            summary = "Update the notification preferences of a user",
-            description = "Only the user itself. Replaces its notification preferences and returns the user "
-                    + "(200); 400 for invalid data, 403 for another user and 409 when the user is not "
-                    + "active."
+            operationId = "updateUser",
+            summary = "Change the role of a user",
+            description = "Administrators of the user's institution and platform administrators. Send "
+                    + "{\"role\": \"ADMIN\"} or {\"role\": \"OPERATOR\"}; the open sessions of the user are "
+                    + "revoked, so its next sign-in carries the new role. Returns the user (200); 400 for "
+                    + "another role or a platform administrator, 403 for other roles, 404 when the user does "
+                    + "not exist or belongs to another institution and 409 when the user is not active."
     )
-    @PutMapping(
-            value = "/{userId}/notification-preferences",
+    @PatchMapping(
+            value = "/{userId:\\d+}",
             consumes = MediaType.APPLICATION_JSON_VALUE
     )
-    public ResponseEntity<UserResource> updateNotificationPreferences(
+    public ResponseEntity<UserResource> update(
             @PathVariable Long userId,
-            @Valid @RequestBody NotificationPreferencesResource resource
+            @Valid @RequestBody UpdateUserResource resource
     ) {
-        var preferences =
-                NotificationPreferencesFromResourceAssembler
-                        .toValueObjectFromResource(resource);
+        userQueryService.handle(
+                new GetUserByIdQuery(userId)
+        ).orElseThrow(() -> new ResponseStatusException(
+                HttpStatus.NOT_FOUND,
+                "User not found."
+        ));
 
         var user = userCommandService.handle(
-                new UpdateNotificationPreferencesCommand(
+                new ChangeUserRoleCommand(
                         userId,
-                        preferences
+                        Roles.valueOf(resource.role())
                 )
         );
 

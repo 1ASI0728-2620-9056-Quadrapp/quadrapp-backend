@@ -28,4 +28,12 @@ public interface RefreshTokenJpaRepository extends JpaRepository<RefreshTokenJpa
             WHERE token.familyId = :familyId AND token.revokedAt IS NULL
             """)
     int revokeActiveByFamilyId(@Param("familyId") UUID familyId, @Param("now") Instant now);
+
+    @Modifying
+    @Query("""
+            UPDATE RefreshTokenJpaEntity token
+            SET token.revokedAt = :now
+            WHERE token.userId = :userId AND token.revokedAt IS NULL
+            """)
+    int revokeActiveByUserId(@Param("userId") Long userId, @Param("now") Instant now);
 }

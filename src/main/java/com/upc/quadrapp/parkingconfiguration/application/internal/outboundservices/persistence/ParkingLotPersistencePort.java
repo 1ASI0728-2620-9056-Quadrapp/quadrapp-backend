@@ -2,6 +2,7 @@ package com.upc.quadrapp.parkingconfiguration.application.internal.outboundservi
 
 import com.upc.quadrapp.parkingconfiguration.domain.model.aggregates.ParkingLot;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -18,6 +19,12 @@ public interface ParkingLotPersistencePort {
 
     /** IDs of the parking lots in service, of every institution. */
     List<Long> findActiveIds();
+
+    /**
+     * Advances the layout version of the lot by one in a single atomic update, so concurrent
+     * publications never reuse a version, and returns the lot as stored afterwards.
+     */
+    ParkingLot publishLayout(Long id, Instant publishedAt);
 
     boolean existsByInstitutionIdAndName(
             Long institutionId,

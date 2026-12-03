@@ -84,6 +84,17 @@ Each bounded context owns a PostgreSQL schema, with no foreign keys between sche
 - A publication whose listener failed is delivered again every minute by `EventPublicationMaintenance`, up to `quadrapp.events.retry.max-attempts` deliveries (5); after that it stays FAILED and is logged. A publication a stopped replica left waiting, in progress or resubmitted becomes FAILED after 10 minutes (`spring.modulith.events.staleness.published`, `.processing` and `.resubmitted`; the same job applies them) and is then retried within the same limit. Completed publications are deleted after `quadrapp.events.completed-retention` (7 days). Two replicas delivering the same event at once do not fail: the second one is dropped as a duplicate.
 - The backend runs as several replicas, so every `@Scheduled` job must also carry `@SchedulerLock` (ShedLock, table `shared.shedlock`): only one replica runs each execution. `quadrapp.scheduling.enabled=false` turns every scheduled job off (tests use it to call a job directly without a scheduled run racing it).
 
+## REST conventions
+
+- IAM and Parking Configuration creations answer 201 with the `Location` of the created resource (for example `POST /api/v1/parking-lots` → `Location: /api/v1/parking-lots/{id}`); errors use 400, 401, 403, 404, 409 or 422 with the module's error body.
+- `PATCH /api/v1/iam/users/{userId}` `{"role": "ADMIN" | "OPERATOR"}` changes a user's role (administrators of its institution and platform administrators; 403 for other roles, 404 for a user of another institution) and revokes its refresh tokens, so its next sign-in carries the new role. Notification preferences live only in Notifications (`/api/v1/notification-preferences`). `POST /api/v1/iam/invitation-acceptances` answers 201.
+
+## Parking Configuration: lots, accesses and layout
+
+- `PATCH /api/v1/parking-lots/{parkingLotId}` changes only the fields sent (name, address, location, hours and the operating settings, with the registration ranges); `PATCH /api/v1/accesses/{accessId}` changes `name`, `type` or `flowCountingEnabled`. Both are for administrators: 403 for other roles, 404 for another institution, 409 for a repeated name.
+- `GET /api/v1/parking-lots/{parkingLotId}/layout` (any user of the institution, drivers included): zones, levels, active spaces (`x`, `y`, no status) and accesses with `layoutVersion`, which is also the `ETag`; 304 when `If-None-Match` holds it.
+- `POST /api/v1/parking-lots/{parkingLotId}/layout/publications` (administrators) advances `layoutVersion` atomically and sets `publishedAt`: 201 with the layout, its `Location` and the new `ETag`; 422 when the layout has no active space. The layout is read from the current configuration; there are no stored snapshots per version yet.
+
 ## Parking Configuration: campus events
 
 - `POST /api/v1/calendar-events` schedules an event and `PATCH /api/v1/calendar-events/{id}` with `{"status": "CANCELLED"}` cancels it (US35, scenario 3): 200 with the cancelled event (`cancelledAt` set; the event is kept), 400 for any other status, 409 if it was already cancelled, 404 for a missing event or one of another institution, 403 without the institution write permission. A cancelled event is not scheduled again; register a new one.

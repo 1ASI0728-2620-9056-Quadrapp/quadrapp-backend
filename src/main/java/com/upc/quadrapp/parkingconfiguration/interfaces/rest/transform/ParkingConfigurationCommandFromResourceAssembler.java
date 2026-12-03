@@ -72,4 +72,35 @@ public final class ParkingConfigurationCommandFromResourceAssembler {
                 resource.flowCountingEnabled()
         );
     }
+
+    public static UpdateParkingLotCommand toCommand(Long parkingLotId, UpdateParkingLotResource resource)
+    {
+        return new UpdateParkingLotCommand(
+                parkingLotId,
+                resource.name(),
+                resource.address(),
+                resource.latitude(),
+                resource.longitude(),
+                resource.opensAt(),
+                resource.closesAt(),
+                resource.saturationThresholdPct(),
+                resource.lowBatteryThresholdPct(),
+                resource.staleAfterSeconds(),
+                resource.flowWindowMinutes(),
+                resource.accuracyMarginPct(),
+                resource.occupiedDebounceS(),
+                resource.freedDebounceS(),
+                resource.lowAvailabilityPct()
+        );
+    }
+
+    public static UpdateAccessCommand toCommand(Long accessId, UpdateAccessResource resource)
+    {
+        return new UpdateAccessCommand(
+                accessId,
+                resource.name(),
+                resource.type(),
+                resource.flowCountingEnabled()
+        );
+    }
 }
