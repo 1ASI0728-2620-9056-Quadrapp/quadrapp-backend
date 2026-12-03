@@ -103,6 +103,8 @@ services:
   # HTTPS through Caddy (EDGE_DOMAIN); it publishes them to Mosquitto over MQTT inside the Docker
   # network with its own gateway credential (scripts/add-gateway.sh). Built from a checkout of the
   # quadrapp-edge repository next to this one (EDGE_SOURCE_DIR). Only started with --profile edge.
+  # Its keys default to empty (Compose interpolates inactive profiles too): the edge refuses to
+  # start without them, so set them in .env before enabling the profile.
   edge:
     profiles: ["edge"]
     build:
@@ -121,9 +123,9 @@ services:
       QUADRAPP_MQTT_HOST: mosquitto
       QUADRAPP_MQTT_PORT: "1883"
       QUADRAPP_MQTT_TLS: "false"
-      QUADRAPP_MQTT_PASSWORD: ${EDGE_MQTT_PASSWORD:?set EDGE_MQTT_PASSWORD in .env (scripts/add-gateway.sh)}
-      EDGE_DEVICE_API_KEY: ${EDGE_DEVICE_API_KEY:?set EDGE_DEVICE_API_KEY in .env}
-      EDGE_ADMIN_API_KEY: ${EDGE_ADMIN_API_KEY:?set EDGE_ADMIN_API_KEY in .env}
+      QUADRAPP_MQTT_PASSWORD: ${EDGE_MQTT_PASSWORD:-}
+      EDGE_DEVICE_API_KEY: ${EDGE_DEVICE_API_KEY:-}
+      EDGE_ADMIN_API_KEY: ${EDGE_ADMIN_API_KEY:-}
     volumes:
       - edge_data:/data
     mem_limit: 192m
