@@ -153,11 +153,11 @@ class NotificationsAndAnalyticsRestIntegrationTest {
         assertThat(jdbc.queryForObject("select user_id from notifications.device_tokens where token = ?", Long.class, token))
                 .isEqualTo(own.userId);
 
-        mvc.perform(authenticated(delete("/api/v1/device-tokens/{token}", token)))
+        mvc.perform(delete("/api/v1/device-tokens/{token}", token))
                 .andExpect(status().isNoContent());
         assertThat(jdbc.queryForObject("select count(*) from notifications.device_tokens where token = ?", Long.class, token))
                 .isZero();
-        mvc.perform(authenticated(delete("/api/v1/device-tokens/{token}", token)))
+        mvc.perform(delete("/api/v1/device-tokens/{token}", token))
                 .andExpect(status().isNoContent());
         assertThat(jdbc.queryForObject("select count(*) from notifications.device_tokens where token = ?", Long.class, token))
                 .isZero();
