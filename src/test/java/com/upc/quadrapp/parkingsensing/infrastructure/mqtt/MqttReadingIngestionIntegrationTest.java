@@ -1,5 +1,6 @@
 package com.upc.quadrapp.parkingsensing.infrastructure.mqtt;
 
+import org.testcontainers.junit.jupiter.Testcontainers;
 import com.upc.quadrapp.parkingsensing.domain.model.commands.ProcessSensorReadingCommand;
 import com.upc.quadrapp.parkingsensing.domain.model.valueobjects.ReadingOutcome;
 import com.upc.quadrapp.parkingsensing.domain.model.valueobjects.SensorReadingResult;
@@ -32,6 +33,7 @@ import static org.mockito.Mockito.when;
  * Publishes gateway messages to a real Mosquitto broker (MQTT 5) and checks that the backend,
  * subscribed through its shared subscription, processes or rejects them.
  */
+@Testcontainers(disabledWithoutDocker = true) // needs a real Mosquitto
 @QuadrappIntegrationTest
 class MqttReadingIngestionIntegrationTest {
 

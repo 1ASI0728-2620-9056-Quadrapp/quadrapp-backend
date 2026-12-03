@@ -7,6 +7,8 @@ import org.springframework.stereotype.Service;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -19,6 +21,7 @@ public class OccupancyHistoryQueryService {
 
     private static final Duration MAX_TOLERANCE = Duration.ofHours(1);
     private static final int MAX_WEEKS = 8;
+    private static final Duration MAX_BUCKET_RANGE = Duration.ofDays(93);
 
     private final OccupancyHistoryPersistencePort history;
 
@@ -39,6 +42,27 @@ public class OccupancyHistoryQueryService {
                         snapshot.takenAt(),
                         snapshot.counts()
                 ));
+    }
+
+    /** At most 93 days per query, so one request never scans more than a quarter of minutes. */
+    public List<OccupancyHistoryPersistencePort.OccupancyBucket> occupancyBuckets(
+            Long parkingLotId,
+            Long zoneId,
+            Instant from,
+            Instant to,
+            OccupancyHistoryPersistencePort.BucketUnit unit,
+            ZoneId timeZone
+    ) {
+        Objects.requireNonNull(parkingLotId, "Parking lot ID is required.");
+        Objects.requireNonNull(unit, "Granularity is required.");
+        Objects.requireNonNull(timeZone, "Time zone is required.");
+        if (from == null || to == null || !from.isBefore(to)) {
+            throw new IllegalArgumentException("from must be before to.");
+        }
+        if (Duration.between(from, to).compareTo(MAX_BUCKET_RANGE) > 0) {
+            throw new IllegalArgumentException("The range cannot exceed " + MAX_BUCKET_RANGE.toDays() + " days.");
+        }
+        return history.occupancyBuckets(parkingLotId, zoneId, from, to, unit, timeZone);
     }
 
     public OccupancyHistoryPersistencePort.WeeklySlotAverage weeklySlotAverage(

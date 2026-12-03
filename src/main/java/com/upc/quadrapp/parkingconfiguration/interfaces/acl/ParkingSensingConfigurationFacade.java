@@ -1,6 +1,8 @@
 
 package com.upc.quadrapp.parkingconfiguration.interfaces.acl;
 
+import java.util.HashMap;
+import java.util.Map;
 import com.upc.quadrapp.parkingconfiguration.application.internal.outboundservices.persistence.*;
 
 import lombok.RequiredArgsConstructor;
@@ -89,6 +91,28 @@ public class ParkingSensingConfigurationFacade {
                     "Access does not belong to this parking lot."
             );
         }
+    }
+
+    public int lowBatteryThresholdPct(Long parkingLotId) {
+        return lots.findById(parkingLotId)
+                .orElseThrow(() -> new IllegalArgumentException("Parking lot not found."))
+                .getLowBatteryThresholdPct();
+    }
+
+    public Long institutionOf(Long parkingLotId) {
+        return lots.findById(parkingLotId)
+                .orElseThrow(() -> new IllegalArgumentException("Parking lot not found."))
+                .getInstitutionId();
+    }
+
+    /** Label of every space of the parking lot, by space ID. Internal read: it does not check the caller. */
+    public Map<Long, String> spaceLabelsOf(Long parkingLotId) {
+        Map<Long, String> labels = new HashMap<>();
+        zones.findByParkingLotId(parkingLotId).forEach(zone ->
+                levels.findByZoneId(zone.getId()).forEach(level ->
+                        spaces.findByLevelId(level.getId()).forEach(space ->
+                                labels.put(space.getId(), space.getLabel()))));
+        return labels;
     }
 
     public int detectionSeconds(

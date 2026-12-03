@@ -1,5 +1,8 @@
 package com.upc.quadrapp.parkingconfiguration.interfaces.acl;
 
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.Map;
 import com.upc.quadrapp.parkingconfiguration.application.internal.outboundservices.authorization.ParkingConfigurationAuthorizationPort;
 import com.upc.quadrapp.parkingconfiguration.application.internal.outboundservices.persistence.AccessPersistencePort;
 import com.upc.quadrapp.parkingconfiguration.application.internal.outboundservices.persistence.CalendarEventPersistencePort;
@@ -226,6 +229,46 @@ public class ParkingConfigurationContextFacade {
                     );
                 });
     }
+
+    /**
+     * Name of the parking lot, for texts sent to users (Notifications). Internal read for
+     * listeners and system jobs: it does not check the caller.
+     */
+    public Optional<String> parkingLotNameOf(Long parkingLotId) {
+        Objects.requireNonNull(parkingLotId, "Parking lot ID is required.");
+        return parkingLots.findById(parkingLotId).map(lot -> lot.getName());
+    }
+
+    /**
+     * Every parking lot of the platform, by ID. Internal read for the platform administration,
+     * which checks the role of the caller itself.
+     */
+    @Transactional(readOnly = true)
+    public List<ParkingLotSummaryView> allParkingLots() {
+        return parkingLots.findAll().stream()
+                .sorted(Comparator.comparing(ParkingLot::getId))
+                .map(lot -> new ParkingLotSummaryView(lot.getId(), lot.getInstitutionId(), lot.getName(), lot.isActive()))
+                .toList();
+    }
+
+    /** Freshness and flow settings of a parking lot, for the operation console; empty if unreadable. */
+    public Optional<ConsoleProfileView> consoleProfileOf(Long parkingLotId) {
+        Objects.requireNonNull(parkingLotId, "Parking lot ID is required.");
+        return parkingLots.findById(parkingLotId)
+                .filter(lot -> authorization.canRead(lot.getInstitutionId()))
+                .map(lot -> new ConsoleProfileView(lot.getStaleAfterSeconds(), lot.getFlowWindowMinutes()));
+    }
+
+    /** Name of every access of the parking lot, by access ID. Internal read. */
+    public Map<Long, String> accessNamesOf(Long parkingLotId) {
+        Map<Long, String> names = new HashMap<>();
+        accesses.findByParkingLotId(parkingLotId).forEach(access -> names.put(access.getId(), access.getName()));
+        return names;
+    }
+
+    public record ParkingLotSummaryView(Long id, Long institutionId, String name, boolean active) {}
+
+    public record ConsoleProfileView(int staleAfterSeconds, int flowWindowMinutes) {}
 
     public record ParkingLotView(
             Long id,

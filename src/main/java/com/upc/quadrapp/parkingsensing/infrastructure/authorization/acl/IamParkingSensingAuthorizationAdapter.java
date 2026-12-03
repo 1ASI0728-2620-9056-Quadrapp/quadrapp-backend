@@ -17,6 +17,14 @@ public class IamParkingSensingAuthorizationAdapter implements ParkingSensingAuth
     }
 
     @Override
+    public void requireInstitutionStaff(Long institutionId) {
+        iam.requireInstitutionAccess(institutionId);
+        if ("DRIVER".equals(iam.getCurrentUser().role())) {
+            throw new AccessDeniedException("Parking staff permission is required.");
+        }
+    }
+
+    @Override
     public void requireInstitutionWrite(Long institutionId) {
         iam.requireInstitutionAdmin(institutionId);
     }

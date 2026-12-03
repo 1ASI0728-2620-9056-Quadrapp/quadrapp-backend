@@ -14,6 +14,14 @@ import java.util.List;
 
 public interface ForecastJpaRepository extends JpaRepository<ForecastJpaEntity, Long> {
 
+    interface ModelAccuracyProjection {
+        String getModelVersion();
+        Integer getHorizonMinutes();
+        Long getEvaluatedForecasts();
+        BigDecimal getMeanAbsoluteErrorPct();
+        BigDecimal getWithinMarginPct();
+    }
+
     interface AccuracyMetricsProjection {
         Long getEvaluatedForecasts();
 
@@ -70,5 +78,26 @@ public interface ForecastJpaRepository extends JpaRepository<ForecastJpaEntity, 
             """, nativeQuery = true)
     AccuracyMetricsProjection accuracyMetricsByParkingLot(
             @Param("parkingLotId") Long parkingLotId
+    );
+
+    @Query(value = """
+            SELECT model_version AS "modelVersion",
+                   CAST(horizon_min AS integer) AS "horizonMinutes",
+                   COUNT(*) AS "evaluatedForecasts",
+                   ROUND(AVG(abs_error), 2) AS "meanAbsoluteErrorPct",
+                   ROUND(100.0 * COUNT(*) FILTER (WHERE abs_error <= :margin) / COUNT(*), 2) AS "withinMarginPct"
+            FROM prediction.forecasts
+            WHERE lot_id = :parkingLotId
+              AND abs_error IS NOT NULL
+              AND target_at >= :fromInstant
+              AND target_at < :toInstant
+            GROUP BY model_version, horizon_min
+            ORDER BY model_version, horizon_min
+            """, nativeQuery = true)
+    List<ModelAccuracyProjection> accuracyByModelVersion(
+            @Param("parkingLotId") Long parkingLotId,
+            @Param("fromInstant") Instant from,
+            @Param("toInstant") Instant to,
+            @Param("margin") int accuracyMarginPct
     );
 }

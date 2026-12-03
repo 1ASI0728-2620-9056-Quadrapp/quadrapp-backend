@@ -6,7 +6,7 @@ RESTful API of Quadrapp, built as a modular monolith with Spring Boot: one modul
 
 - JDK 25
 - PostgreSQL 16 or later
-- Docker, only to run the integration tests (Testcontainers)
+- Docker is optional: the integration tests can also run on a local PostgreSQL (see [Tests](#tests))
 
 ## Run locally
 
@@ -22,9 +22,15 @@ export SPRING_PROFILES_ACTIVE=dev
 ./mvnw spring-boot:run
 ```
 
-Optional variables: `MAIL_HOST`, `MAIL_PORT` (Mailpit on `127.0.0.1:1025` by default), `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM` and `INVITATION_URL_BASE`.
+Without a mail server, set `MAIL_DELIVERY=log` (dev profile only): the access codes and invitations are written to the log as `[DEV MAIL]` instead of being sent.
 
-Sensor readings arrive through an MQTT 5 broker (for example Eclipse Mosquitto). Ingestion is off by default; these optional variables turn it on. The `QUADRAPP_MQTT_*` names bind directly to the properties; the shorter `MQTT_*` names still work.
+Optional variables: `MAIL_HOST`, `MAIL_PORT` (Mailpit on `127.0.0.1:1025` by default), `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`, `INVITATION_URL_BASE` and `CORS_ALLOWED_ORIGINS` (comma-separated browser origins allowed by CORS; default `http://localhost:4200,http://localhost:5173`).
+
+### Sensor readings
+
+The edge gateways send their readings over HTTP, with no broker: `POST /api/v1/gateway-readings` with the headers `X-Gateway-Id` (hardware id of a registered `GATEWAY`) and `X-Gateway-Key`, and the payload below. An administrator issues the key with `POST /api/v1/devices/{gatewayId}/gateway-keys`; it is shown once, only its SHA-256 is stored (`sensing.devices.api_key_hash`), and a new one replaces it. 200 with the outcome (a repeated `eventId` answers the same), 401 for an unknown gateway or a wrong key, 422 for a reading that can never be processed (also stored in `sensing.rejected_readings`); on 5xx the gateway keeps the reading and retries.
+
+Readings can also arrive through an MQTT 5 broker (for example Eclipse Mosquitto), with the same payload and rules. MQTT is off by default; these optional variables turn it on. The `QUADRAPP_MQTT_*` names bind directly to the properties; the shorter `MQTT_*` names still work.
 
 | Variable | Property | Default | Meaning |
 | --- | --- | --- | --- |
@@ -60,6 +66,7 @@ Each bounded context owns a PostgreSQL schema, with no foreign keys between sche
 | Parking Sensing | `sensing` | `src/main/resources/db/migration/sensing` |
 | Occupancy | `occupancy` | `src/main/resources/db/migration/occupancy` |
 | Prediction | `prediction` | `src/main/resources/db/migration/prediction` |
+| Notifications | `notifications` | `src/main/resources/db/migration/notifications` |
 | Shared infrastructure (event publication registry, ShedLock) | `shared` | `src/main/resources/db/migration/shared` |
 
 - Tables are created only by Flyway. Every module runs its own migration and keeps its own `flyway_schema_history` inside its schema (`ModuleSchemaMigrations`).
@@ -113,13 +120,58 @@ Each bounded context owns a PostgreSQL schema, with no foreign keys between sche
 - `POST /api/v1/arrival-advices` with exactly `{"lotId": 7, "etaMinutes": 20}` (integer 0 to 120; any other field is 400) returns `etaMinutes`, `probabilityOfSpace`, `category` (HIGH, LIMITED, LOW), `confidence` (`value`, `level`), `horizonUsed`, `generatedAt` and `serverTime`. It uses the smallest valid horizon that covers the ETA (otherwise the longest, one confidence level lower); a FALLBACK forecast gives LOW confidence and at most LIMITED. Nothing is stored. 404 for a lot of another institution or when no forecast is valid.
 - STOMP: after each run, `/topic/parking-lots/{lotId}/forecasts` receives `parkingLotId`, `runId`, `trigger`, `generatedAt` and the forecasts of the run (same `/ws` endpoint, token and lot check as the occupancy topic).
 
+## Notifications
+
+- Owns the alert subscriptions, the notification preferences, the push tokens of the devices and the delivery log (`notifications` schema). Every route acts on the authenticated user only.
+- `GET/POST /api/v1/notification-subscriptions`, `PATCH /{id}` with `{"active": bool}` (pause or resume) and `DELETE /{id}` (permanent, 204 also when missing). Body of `POST`: `{"lotId": 4, "days": [1, 3], "from": "07:00", "to": "09:00"}`: ISO weekdays (1 = Monday), Lima time, `to` after `from`. 400 with `errors` per field, 404 for a parking lot of another institution, 409 with `errors.slot` for an identical active subscription (also enforced by a partial unique index).
+- `GET/PUT /api/v1/notification-preferences`: `pushEnabled`, `saturationAlerts`, `lowArrivalAlerts`, `staleDataAlerts`, `eventAlerts` and `locale` (`en-US` or `es-419`). `PUT` replaces every field. Until saved, `GET` answers the defaults (all on except `eventAlerts`) in the user's IAM language. They replace the older `PUT /api/v1/iam/users/{id}/notification-preferences`, which IAM still keeps and the alerts no longer read.
+- `POST /api/v1/device-tokens` `{token, platform: ANDROID|IOS|WEB}` (204, idempotent; a token of another user moves to the current one) and `POST /api/v1/device-tokens/unregister` `{token}`, **public**, so the app can retry after signing out (the token is the device secret and travels in the body).
+- Alerts (`AlertEventListener`, `@ApplicationModuleListener`):
+  - `SaturationForecasted` (Prediction, published in the transaction of a forecast run that expects saturation) → `SATURATION` for each active subscription whose slot contains the expected time (US23, scenario 1).
+  - `LowArrivalAdviceIssued` (Prediction, when `POST /arrival-advices` answers category LOW) → `LOW_ARRIVAL` to that user (US23, scenario 2).
+  - `CampusEventProvided` (Parking Configuration) → `CAMPUS_EVENT` to the subscribers whose slot overlaps the event.
+  - A user with `pushEnabled` off, or that kind of alert off, keeps the subscriptions and receives nothing (US23, scenario 3). Each condition is recorded once in `notifications.alert_deliveries` (unique per user): a saturation once per subscription and day, a LOW advice once per lot and quarter of an hour, a campus event once (scenario 4). The log is purged after 30 days (ShedLock `alert-delivery-purge`).
+  - Push messages carry `data: {type, lotId}`. A token the provider rejects is marked invalid and never used again (TS12, scenario 3). The only provider for now is `LoggingPushNotificationAdapter`, which logs the alert (token id only, never the token); a Firebase Cloud Messaging adapter of `PushNotificationPort` replaces it without other changes. `staleDataAlerts` is stored but no alert of that kind exists yet.
+
+## Device health
+
+- Each report stores the last communication and, when sent, the battery. Below the lot's `lowBatteryThresholdPct` the device is `LOW_BATTERY` and a `LOW_BATTERY` incident opens (TS10, scenario 3).
+- `DeviceHealthScheduler` (every 30 s, ShedLock `device-health-monitor`) marks `UNREACHABLE` every device silent for its report interval plus `quadrapp.sensing.silence-grace`, opens a `NO_HEARTBEAT` incident and publishes `SensorBecameUnreachable`; Occupancy turns the space UNKNOWN (`GATEWAY_OFFLINE` or `SENSOR_FAULT`). The next report makes the device reachable again, and its space changes once its state is confirmed again (TS10, scenario 2). Incidents stay open until an administrator resolves them.
+- `GET /api/v1/devices/health?lotId=` (staff; 403 for drivers): `serverTime` and status, battery, last report, report interval and space label of each device.
+- `POST /api/v1/devices/{id}/replacements` `{hardwareId, firmwareVersion}`: retires the device (`replacedBy`) and registers the one that inherits its space or access; the sensors of a replaced gateway move to the new one.
+
+## Console
+
+- `GET /api/v1/console/overview?lotId=` (ADMIN, OPERATOR; TS17, US29): composes capacity, free, occupied, unknown, `flow` (entries and exits of the lot's flow window), `saturation` (`expectedAt`, `pct`) and freshness. `consolidatedAt` is the last sensor report; `stale` when none arrived within `staleAfterSeconds`. A section that cannot be read comes null and named in `unavailable`.
+
+## Platform
+
+Role `PLATFORM_ADMIN` only (403 for the rest). Composes the other modules and owns no data.
+
+- `GET /api/v1/iam/institutions?search=&status=`, `POST /api/v1/iam/institutions/onboardings` `{name, domains, adminEmail}` (institution, verified domains and first administrator's invitation, all or nothing) and `PATCH /api/v1/iam/institutions/{id}` `{name, active}`. `status` is `ONBOARDING` until an administrator accepts.
+- `GET /api/v1/platform/overview`, `GET /api/v1/platform/institutions/{id}` and `GET /api/v1/platform/devices?institutionId=&parkingLotId=&type=&status=&search=&page=&size=`.
+- The platform administrator can also register, assign, replace and decommission devices of any parking lot (`/api/v1/devices`).
+
+## Analytics
+
+- Conformist of Occupancy and Prediction: it computes on request from the minute snapshots Occupancy keeps (8 weeks) and the evaluated forecasts Prediction keeps (7 days) through their facades, and stores nothing. Only `ADMIN`, `OPERATOR` and `PLATFORM_ADMIN` may read it (403 for drivers); a parking lot or zone of another institution answers 404. `from` and `to` are ISO-8601 instants; 400 when `from` is not before `to` or the period exceeds 93 days. Local times use `quadrapp.analytics.time-zone` (default: the prediction time zone, `America/Lima`).
+- `GET /api/v1/analytics/occupancy?lotId=&from=&to=&zoneId=&granularity=HOUR|DAY` (US21, TS11): average and peak occupancy (occupied / known spaces) per local hour or day, for the lot or one zone; `hasData: false` when the period has no record.
+- `GET /api/v1/analytics/peaks?lotId=&from=&to=` (US22): the 5 busiest weekday-hour slots and the full weekday-hour `profile` to compare them; `sufficientData: false` (empty lists) with fewer than 3 days of data.
+- `GET /api/v1/analytics/accuracy?lotId=&from=&to=` (US34, TS11 scenario 3): per model version and horizon, the mean absolute error in percentage points and the share of forecasts within the lot's `accuracyMarginPct`; `computable: false` when no forecast of the period was compared.
+
 ## Tests
 
 ```bash
 ./mvnw test
 ```
 
-The integration tests start the whole application against an empty PostgreSQL in Docker and check that every module migrates into its own schema.
+Without Docker, point the tests at a PostgreSQL whose user can create databases; each context uses its own new database, dropped at the end. The tests that need a real Mosquitto or an old PostgreSQL schema are skipped.
+
+```bash
+QUADRAPP_TEST_DB_URL=jdbc:postgresql://localhost:5432/ QUADRAPP_TEST_DB_USERNAME=postgres QUADRAPP_TEST_DB_PASSWORD=<password> ./mvnw test
+```
+
+The integration tests start the whole application against an empty PostgreSQL in Docker (or that one) and check that every module migrates into its own schema.
 
 ### Acceptance tests (BDD)
 

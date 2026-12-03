@@ -1,5 +1,6 @@
 package com.upc.quadrapp.iam.infrastructure.mail.smtp.services;
 
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import com.upc.quadrapp.iam.application.internal.outboundservices.mail.OtpDeliveryService;
 
 import lombok.RequiredArgsConstructor;
@@ -9,6 +10,7 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Component;
 
 @Component
+@ConditionalOnProperty(name = "quadrapp.mail.delivery", havingValue = "smtp", matchIfMissing = true)
 @RequiredArgsConstructor
 public class SmtpOtpDeliveryService implements OtpDeliveryService {
 

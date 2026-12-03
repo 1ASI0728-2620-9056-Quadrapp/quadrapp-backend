@@ -1,5 +1,6 @@
 package com.upc.quadrapp.parkingsensing.infrastructure.mqtt;
 
+import org.testcontainers.junit.jupiter.Testcontainers;
 import com.upc.quadrapp.parkingsensing.application.internal.outboundservices.readings.RejectedReadingStorePort;
 import com.upc.quadrapp.parkingsensing.domain.model.commands.ProcessSensorReadingCommand;
 import com.upc.quadrapp.parkingsensing.domain.model.valueobjects.ReadingOutcome;
@@ -33,6 +34,7 @@ import static org.mockito.Mockito.when;
  * reading and, once the database is back, every reading published before and after the outage
  * is processed without restarting anything.
  */
+@Testcontainers(disabledWithoutDocker = true) // needs a real Mosquitto
 @QuadrappIntegrationTest
 class MqttIngestionOutageIntegrationTest {
 

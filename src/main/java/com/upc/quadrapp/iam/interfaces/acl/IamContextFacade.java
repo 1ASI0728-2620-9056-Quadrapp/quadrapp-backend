@@ -1,5 +1,8 @@
 package com.upc.quadrapp.iam.interfaces.acl;
 
+import com.upc.quadrapp.iam.domain.model.queries.GetInstitutionDirectoryQuery;
+import com.upc.quadrapp.iam.domain.services.InstitutionQueryService;
+import java.util.List;
 import com.upc.quadrapp.iam.application.internal.commandservices.IamAuthorizationService;
 import com.upc.quadrapp.iam.domain.model.aggregates.User;
 
@@ -11,6 +14,17 @@ import org.springframework.stereotype.Component;
 public class IamContextFacade {
 
     private final IamAuthorizationService authorizationService;
+    private final InstitutionQueryService institutionQueryService;
+
+    /** Every institution by name; only for a platform administrator. */
+    public List<InstitutionView> institutionsOfThePlatform() {
+        return institutionQueryService.handle(new GetInstitutionDirectoryQuery(null, null)).stream()
+                .map(entry -> new InstitutionView(entry.institution().getId(), entry.institution().getName(),
+                        entry.status().name()))
+                .toList();
+    }
+
+    public record InstitutionView(Long id, String name, String status) {}
 
     public CurrentUserIdentity getCurrentUser() {
 

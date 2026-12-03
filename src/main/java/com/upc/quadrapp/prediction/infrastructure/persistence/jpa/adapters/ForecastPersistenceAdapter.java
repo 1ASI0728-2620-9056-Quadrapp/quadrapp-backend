@@ -3,6 +3,7 @@ package com.upc.quadrapp.prediction.infrastructure.persistence.jpa.adapters;
 import com.upc.quadrapp.prediction.application.internal.outboundservices.persistence.ForecastPersistencePort;
 import com.upc.quadrapp.prediction.domain.model.aggregates.Forecast;
 import com.upc.quadrapp.prediction.domain.model.valueobjects.ForecastAccuracyMetrics;
+import com.upc.quadrapp.prediction.domain.model.valueobjects.ModelAccuracy;
 import com.upc.quadrapp.prediction.domain.model.valueobjects.ForecastTrigger;
 import com.upc.quadrapp.prediction.infrastructure.persistence.jpa.entities.ForecastJpaEntity;
 import com.upc.quadrapp.prediction.infrastructure.persistence.jpa.repositories.ForecastJpaRepository;
@@ -80,6 +81,21 @@ public class ForecastPersistenceAdapter implements ForecastPersistencePort {
                 metrics.getEvaluatedForecasts(),
                 metrics.getMeanAbsoluteErrorPct()
         );
+    }
+
+    @Override
+    public List<ModelAccuracy> accuracyByModelVersion(Long parkingLotId, Instant from, Instant to,
+                                                      int accuracyMarginPct) {
+        return repository.accuracyByModelVersion(parkingLotId, from, to, accuracyMarginPct)
+                .stream()
+                .map(row -> new ModelAccuracy(
+                        row.getModelVersion(),
+                        row.getHorizonMinutes(),
+                        row.getEvaluatedForecasts(),
+                        row.getMeanAbsoluteErrorPct(),
+                        row.getWithinMarginPct()
+                ))
+                .toList();
     }
 
     private static ForecastJpaEntity toJpa(Forecast forecast) {

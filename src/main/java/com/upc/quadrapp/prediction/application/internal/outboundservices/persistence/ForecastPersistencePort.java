@@ -2,6 +2,7 @@ package com.upc.quadrapp.prediction.application.internal.outboundservices.persis
 
 import com.upc.quadrapp.prediction.domain.model.aggregates.Forecast;
 import com.upc.quadrapp.prediction.domain.model.valueobjects.ForecastAccuracyMetrics;
+import com.upc.quadrapp.prediction.domain.model.valueobjects.ModelAccuracy;
 
 import java.time.Instant;
 import java.util.List;
@@ -27,4 +28,6 @@ public interface ForecastPersistencePort {
     int deleteGeneratedBefore(Instant cutoff);
 
     ForecastAccuracyMetrics accuracyMetricsByParkingLot(Long parkingLotId);
+
+    List<ModelAccuracy> accuracyByModelVersion(Long parkingLotId, Instant from, Instant to, int accuracyMarginPct);
 }

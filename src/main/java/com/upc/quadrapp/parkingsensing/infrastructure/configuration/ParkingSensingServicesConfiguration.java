@@ -1,5 +1,8 @@
 package com.upc.quadrapp.parkingsensing.infrastructure.configuration;
 
+import com.upc.quadrapp.parkingsensing.infrastructure.mqtt.SensorReadingTranslator;
+import org.springframework.beans.factory.annotation.Value;
+import java.time.Duration;
 import com.upc.quadrapp.parkingsensing.application.internal.commandservices.*;
 import com.upc.quadrapp.parkingsensing.application.internal.queryservices.*;
 import com.upc.quadrapp.parkingsensing.application.internal.outboundservices.authorization.*;
@@ -23,15 +26,31 @@ public class ParkingSensingServicesConfiguration {
     @Bean
     public DeviceCommandService deviceCommandService(
             DevicePersistencePort devices, ParkingConfigurationLookupPort configuration,
-            ParkingSensingAuthorizationPort authorization, SensorFeedStatePort feeds, Clock clock) {
-        return new DeviceCommandServiceImpl(devices, configuration, authorization, feeds, clock);
+            ParkingSensingAuthorizationPort authorization, SensorFeedStatePort feeds,
+            TransactionOperations transactions, Clock clock) {
+        return new DeviceCommandServiceImpl(devices, configuration, authorization, feeds, transactions, clock);
+    }
+
+    @Bean
+    public DeviceHealthService deviceHealthService(
+            DevicePersistencePort devices, DeviceIncidentPersistencePort incidents, SensorFeedStatePort feeds,
+            SensingEventPublisherPort events, TransactionOperations transactions, Clock clock,
+            @Value("${quadrapp.sensing.silence-grace:PT30S}") Duration grace) {
+        return new DeviceHealthServiceImpl(devices, incidents, feeds, events, transactions, clock, grace);
+    }
+
+    /** Used by both ways in: MQTT and HTTP. */
+    @Bean
+    public SensorReadingTranslator sensorReadingTranslator() {
+        return new SensorReadingTranslator();
     }
 
     @Bean
     public DeviceQueryService deviceQueryService(
             DevicePersistencePort devices, ParkingConfigurationLookupPort configuration,
-            ParkingSensingAuthorizationPort authorization) {
-        return new DeviceQueryServiceImpl(devices, configuration, authorization);
+            ParkingSensingAuthorizationPort authorization, Clock clock,
+            @Value("${quadrapp.sensing.silence-grace:PT30S}") Duration grace) {
+        return new DeviceQueryServiceImpl(devices, configuration, authorization, clock, grace);
     }
 
     @Bean

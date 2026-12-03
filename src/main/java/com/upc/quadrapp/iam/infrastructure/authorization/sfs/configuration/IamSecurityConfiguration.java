@@ -57,7 +57,13 @@ public class IamSecurityConfiguration {
                                 "/api/v1/iam/auth/sign-in",
                                 "/api/v1/iam/auth/refresh",
                                 "/api/v1/iam/auth/sign-out",
-                                "/api/v1/iam/invitation-acceptances"
+                                "/api/v1/iam/invitation-acceptances",
+                                // The app unregisters a push token after signing out; the token
+                                // itself is the device secret (Notifications).
+                                "/api/v1/device-tokens/unregister",
+                                // Edge gateways have no user session: they authenticate with their own
+                                // key (Parking Sensing).
+                                "/api/v1/gateway-readings"
                         ).permitAll()
 
                         // Development documentation endpoints

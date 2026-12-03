@@ -34,7 +34,11 @@ jobs:
 
       # The integration tests start PostgreSQL with Testcontainers on the runner's Docker.
       - name: Test
-        run: ./mvnw --batch-mode --no-transfer-progress test
+        env:
+          MVNW_VERBOSE: "true"
+        run: |
+          ./mvnw -version
+          ./mvnw --batch-mode --no-transfer-progress test
 
   image:
     needs: test

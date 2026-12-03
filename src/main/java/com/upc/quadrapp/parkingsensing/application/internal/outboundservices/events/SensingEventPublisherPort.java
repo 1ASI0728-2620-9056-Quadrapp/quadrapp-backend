@@ -11,6 +11,8 @@ import java.time.Instant;
 public interface SensingEventPublisherPort {
     void publishSpaceDetection(Long institutionId, Long parkingLotId, Long spaceId,
                                Long deviceId, String eventId, SensorState state, Instant readingAt);
+    void publishSensorUnreachable(Long institutionId, Long parkingLotId, Long spaceId,
+                                  Long deviceId, boolean gatewayDown, Instant detectedAt);
     void publishPassageDetection(Long institutionId, Long parkingLotId, Long accessId,
                                  Long deviceId, String eventId, PassDirection direction, Instant readingAt);
 }

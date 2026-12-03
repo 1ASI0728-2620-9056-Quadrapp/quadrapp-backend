@@ -8,10 +8,14 @@ import org.springframework.stereotype.Repository;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.sql.Types;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -55,6 +59,28 @@ public class JdbcOccupancyHistoryRepository implements OccupancyHistoryPersisten
                 GROUP BY w.k, s.taken_at
             ) m
             WHERE m.pct IS NOT NULL
+            """;
+
+    /** {@code :unit} is 'hour' or 'day'; buckets are local times of {@code :tz}. */
+    private static final String OCCUPANCY_BUCKETS = """
+            SELECT date_trunc(:unit, m.taken_at AT TIME ZONE :tz) AS bucket_start,
+                   ROUND(AVG(m.pct), 2) AS average_pct,
+                   ROUND(MAX(m.pct), 2) AS peak_pct,
+                   COUNT(*) AS samples
+            FROM (
+                SELECT s.taken_at,
+                       SUM(s.occupied_count) * 100.0
+                           / NULLIF(SUM(s.free_count + s.occupied_count), 0) AS pct
+                FROM occupancy.occupancy_snapshots s
+                WHERE s.parking_lot_id = :lot
+                  AND (CAST(:zone AS bigint) IS NULL OR s.zone_id = :zone)
+                  AND s.taken_at >= :from
+                  AND s.taken_at < :to
+                GROUP BY s.taken_at
+            ) m
+            WHERE m.pct IS NOT NULL
+            GROUP BY 1
+            ORDER BY 1
             """;
 
     private final NamedParameterJdbcTemplate jdbc;
@@ -101,6 +127,24 @@ public class JdbcOccupancyHistoryRepository implements OccupancyHistoryPersisten
                     average == null ? null : average.setScale(2, RoundingMode.HALF_UP)
             );
         });
+    }
+
+    @Override
+    public List<OccupancyBucket> occupancyBuckets(Long parkingLotId, Long zoneId, Instant from, Instant to,
+                                                  BucketUnit unit, ZoneId timeZone) {
+        var params = new MapSqlParameterSource()
+                .addValue("lot", parkingLotId)
+                .addValue("zone", zoneId, Types.BIGINT)
+                .addValue("from", utc(from))
+                .addValue("to", utc(to))
+                .addValue("unit", unit == BucketUnit.DAY ? "day" : "hour")
+                .addValue("tz", timeZone.getId());
+        return jdbc.query(OCCUPANCY_BUCKETS, params, (rs, row) -> new OccupancyBucket(
+                rs.getObject("bucket_start", LocalDateTime.class),
+                rs.getBigDecimal("average_pct"),
+                rs.getBigDecimal("peak_pct"),
+                rs.getLong("samples")
+        ));
     }
 
     private static OffsetDateTime utc(Instant instant) {
