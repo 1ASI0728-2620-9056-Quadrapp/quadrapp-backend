@@ -59,7 +59,9 @@ class DeviceInstitutionFormulaIntegrationTest {
         List<DeviceJpaEntity> devices =
                 deviceRepository.findByInstitutionIdAndParkingLotId(INSTITUTION_ID, parkingLotId);
 
+        // Other integration tests may leave devices on a lot with the same id, so check only this test's device.
         assertThat(devices)
+                .filteredOn(device -> "ESP32-FORMULA-TEST".equals(device.getHardwareId()))
                 .singleElement()
                 .satisfies(device -> {
                     assertThat(device.getHardwareId()).isEqualTo("ESP32-FORMULA-TEST");
