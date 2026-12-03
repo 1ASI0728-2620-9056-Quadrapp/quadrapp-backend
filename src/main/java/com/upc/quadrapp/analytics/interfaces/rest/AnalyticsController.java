@@ -7,10 +7,13 @@ import com.upc.quadrapp.analytics.domain.model.queries.GetPredictionAccuracyQuer
 import com.upc.quadrapp.analytics.domain.model.valueobjects.AnalysisPeriod;
 import com.upc.quadrapp.analytics.domain.model.valueobjects.Granularity;
 import com.upc.quadrapp.analytics.domain.services.AnalyticsQueryService;
+import com.upc.quadrapp.analytics.domain.services.AnalyticsReportCommandService;
 import com.upc.quadrapp.analytics.interfaces.rest.resources.AccuracyReportResource;
 import com.upc.quadrapp.analytics.interfaces.rest.resources.DemandPatternsResource;
+import com.upc.quadrapp.analytics.interfaces.rest.resources.ExportReportResource;
 import com.upc.quadrapp.analytics.interfaces.rest.resources.OccupancyHistoryResource;
 import com.upc.quadrapp.analytics.interfaces.rest.resources.PeakAnalysisResource;
+import com.upc.quadrapp.analytics.interfaces.rest.resources.ReportDeliveryResource;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -18,6 +21,8 @@ import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -27,13 +32,16 @@ import java.time.Instant;
 @SecurityRequirement(name = "bearerAuth")
 @RestController
 @RequestMapping(value = "/api/v1/analytics", produces = MediaType.APPLICATION_JSON_VALUE)
-@Tag(name = "Analytics", description = "Occupancy history, peak hours, demand patterns and prediction accuracy")
+@Tag(name = "Analytics", description = "Occupancy history, peak hours, demand patterns, prediction accuracy and "
+        + "report exports")
 public class AnalyticsController {
 
     private final AnalyticsQueryService analytics;
+    private final AnalyticsReportCommandService reports;
 
-    public AnalyticsController(AnalyticsQueryService analytics) {
+    public AnalyticsController(AnalyticsQueryService analytics, AnalyticsReportCommandService reports) {
         this.analytics = analytics;
+        this.reports = reports;
     }
 
     @Operation(
@@ -109,5 +117,23 @@ public class AnalyticsController {
     ) {
         var query = new GetPredictionAccuracyQuery(parkingLotId, new AnalysisPeriod(from, to));
         return ResponseEntity.ok(AccuracyReportResource.from(analytics.handle(query)));
+    }
+
+    @Operation(
+            operationId = "exportAnalyticsReport",
+            summary = "Export an analytics report by email",
+            description = "ADMIN and OPERATOR of the institution (403 for drivers, 404 for a parking lot of "
+                    + "another institution). Body {parkingLotId, from, to, sections, format}: from and to are "
+                    + "ISO-8601 instants, sections is a non-empty list of OCCUPANCY (hourly occupancy history), "
+                    + "ACCURACY (prediction accuracy) and ALERTS (no alert history is available yet, so the block "
+                    + "says so), and format is CSV or PDF. Answers 202 with the requester's masked email (for "
+                    + "example p***@upc.edu.pe) and emails a CSV attachment with one block per requested section. "
+                    + "PDF answers 422 because only CSV is available; an invalid body, empty sections, from not "
+                    + "before to or a period over 93 days answer 400."
+    )
+    @PostMapping(value = "/reports", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<ReportDeliveryResource> exportReport(@RequestBody ExportReportResource resource) {
+        String sentTo = reports.handle(resource.toCommand());
+        return ResponseEntity.accepted().body(ReportDeliveryResource.from(sentTo));
     }
 }
