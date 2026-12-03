@@ -15,6 +15,9 @@ import com.upc.quadrapp.analytics.interfaces.rest.resources.OccupancyHistoryReso
 import com.upc.quadrapp.analytics.interfaces.rest.resources.PeakAnalysisResource;
 import com.upc.quadrapp.analytics.interfaces.rest.resources.ReportDeliveryResource;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -129,7 +132,12 @@ public class AnalyticsController {
                     + "says so), and format is CSV or PDF. Answers 202 with the requester's masked email (for "
                     + "example p***@upc.edu.pe) and emails a CSV attachment with one block per requested section. "
                     + "PDF answers 422 because only CSV is available; an invalid body, empty sections, from not "
-                    + "before to or a period over 93 days answer 400."
+                    + "before to or a period over 93 days answer 400.",
+            responses = @ApiResponse(
+                    responseCode = "202",
+                    description = "Report accepted; it is emailed to the requester",
+                    content = @Content(schema = @Schema(implementation = ReportDeliveryResource.class))
+            )
     )
     @PostMapping(value = "/reports", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ReportDeliveryResource> exportReport(@RequestBody ExportReportResource resource) {

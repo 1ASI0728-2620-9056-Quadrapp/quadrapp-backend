@@ -24,6 +24,9 @@ import com.upc.quadrapp.iam.interfaces.rest.transform.InstitutionResourceFromEnt
 import com.upc.quadrapp.iam.interfaces.rest.transform.UserResourceFromEntityAssembler;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -276,7 +279,15 @@ public class InstitutionsController {
                     + "administrators; retires the domain (204): it leaves the list of domains, enables no "
                     + "new registration or invitation and can be claimed again, while the accounts already "
                     + "verified on it keep signing in; 403 for other users. Both answer 404 when the domain "
-                    + "does not belong to the institution or is already retired."
+                    + "does not belong to the institution or is already retired.",
+            responses = {
+                    @ApiResponse(
+                            responseCode = "200",
+                            description = "Domain verified",
+                            content = @Content(schema = @Schema(implementation = InstitutionDomainResource.class))
+                    ),
+                    @ApiResponse(responseCode = "204", description = "Domain retired")
+            }
     )
     @PatchMapping(
             value = "/{institutionId}/domains/{domainId}",
