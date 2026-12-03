@@ -2,6 +2,7 @@ package com.upc.quadrapp.occupancy.interfaces.rest;
 
 import com.upc.quadrapp.iam.application.internal.outboundservices.security.CurrentUserService;
 import com.upc.quadrapp.occupancy.OccupancyTestLayout;
+import com.upc.quadrapp.occupancy.domain.model.commands.CreateParkingLotSnapshotCommand;
 import com.upc.quadrapp.occupancy.domain.model.commands.RecordSensorEventCommand;
 import com.upc.quadrapp.occupancy.domain.model.valueobjects.OccupancyEventType;
 import com.upc.quadrapp.occupancy.domain.services.OccupancyCommandService;
@@ -19,6 +20,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import java.time.Instant;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.Mockito.when;
@@ -80,13 +82,23 @@ class OccupancyRestIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.scopeType").value("LEVEL"))
                 .andExpect(jsonPath("$.totalSpaces").value(3));
-        mvc.perform(authenticated(post("/api/v1/zones/{id}/occupancy-snapshots", own.zoneId)))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.zoneId").value(own.zoneId))
-                .andExpect(jsonPath("$.totalSpaces").value(3));
+        commands.handle(new CreateParkingLotSnapshotCommand(own.parkingLotId));
         mvc.perform(authenticated(get("/api/v1/zones/{id}/occupancy-snapshots", own.zoneId)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(1));
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].zoneId").value(own.zoneId))
+                .andExpect(jsonPath("$[0].totalSpaces").value(3));
+    }
+
+    @Test
+    void snapshotsAreOnlyRecordedByTheSystemSoClientsCannotCreateThem() throws Exception {
+        mvc.perform(authenticated(post("/api/v1/zones/{id}/occupancy-snapshots", own.zoneId)))
+                .andExpect(status().isMethodNotAllowed());
+        mvc.perform(authenticated(get("/api/v1/parking-lots/{id}/flow", own.parkingLotId)))
+                .andExpect(status().isNotFound());
+
+        assertThat(jdbc.queryForObject("select count(*) from occupancy.occupancy_snapshots where zone_id = ?",
+                Long.class, own.zoneId)).isZero();
     }
 
     @Test
@@ -128,8 +140,7 @@ class OccupancyRestIntegrationTest {
         expectNotFound(get("/api/v1/levels/{id}/occupancy", other.levelId), "Level not found.");
         expectNotFound(get("/api/v1/levels/{id}/occupancy", Long.MAX_VALUE), "Level not found.");
         expectNotFound(get("/api/v1/zones/{id}/occupancy-snapshots", other.zoneId), "Zone not found.");
-        expectNotFound(post("/api/v1/zones/{id}/occupancy-snapshots", other.zoneId), "Zone not found.");
-        expectNotFound(post("/api/v1/zones/{id}/occupancy-snapshots", Long.MAX_VALUE), "Zone not found.");
+        expectNotFound(get("/api/v1/zones/{id}/occupancy-snapshots", Long.MAX_VALUE), "Zone not found.");
     }
 
     private void expectNotFound(MockHttpServletRequestBuilder request, String message) throws Exception {

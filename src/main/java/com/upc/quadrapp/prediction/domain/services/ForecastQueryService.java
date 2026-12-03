@@ -4,6 +4,7 @@ import com.upc.quadrapp.prediction.domain.model.aggregates.Forecast;
 import com.upc.quadrapp.prediction.domain.model.valueobjects.ArrivalAdvice;
 import com.upc.quadrapp.prediction.domain.model.valueobjects.ForecastAccuracyMetrics;
 import com.upc.quadrapp.prediction.domain.model.valueobjects.ModelAccuracy;
+import com.upc.quadrapp.prediction.domain.model.valueobjects.NextAvailability;
 
 import java.time.Instant;
 import java.util.List;
@@ -25,4 +26,10 @@ public interface ForecastQueryService {
      * stored. 404 when the lot is missing or of another institution, or no forecast is valid.
      */
     ArrivalAdvice adviseArrival(Long parkingLotId, int etaMinutes);
+
+    /**
+     * Next availability of a parking lot the user can read, from its free spaces and the exits of
+     * its flow window. Not stored. 404 when the lot is missing or of another institution.
+     */
+    NextAvailability nextAvailability(Long parkingLotId);
 }

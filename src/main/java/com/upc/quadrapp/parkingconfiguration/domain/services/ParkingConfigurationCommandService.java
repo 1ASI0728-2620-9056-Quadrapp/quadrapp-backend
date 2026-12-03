@@ -15,4 +15,11 @@ public interface ParkingConfigurationCommandService {
     Space handle(CreateSpaceCommand command);
 
     Access handle(CreateAccessCommand command);
+
+    ParkingLot handle(UpdateParkingLotCommand command);
+
+    Access handle(UpdateAccessCommand command);
+
+    /** Publishes the layout and returns the parking lot with its new layout version. */
+    ParkingLot handle(PublishLayoutCommand command);
 }

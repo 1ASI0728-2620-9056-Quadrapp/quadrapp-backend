@@ -1,0 +1,2 @@
+# tools/.gitignore ignores out/; this one holds the production model, so it is committed.
+!out/

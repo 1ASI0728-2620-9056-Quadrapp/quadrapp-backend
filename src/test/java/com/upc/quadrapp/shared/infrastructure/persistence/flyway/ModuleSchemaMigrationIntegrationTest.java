@@ -31,7 +31,7 @@ class ModuleSchemaMigrationIntegrationTest {
                     "space_occupancy", "vehicle_passages"),
             "prediction", List.of("forecasts"),
             "notifications", List.of("alert_deliveries", "alert_subscriptions", "device_tokens",
-                    "notification_preferences"));
+                    "notification_preferences", "notification_rules"));
 
     @Autowired
     private JdbcTemplate jdbcTemplate;

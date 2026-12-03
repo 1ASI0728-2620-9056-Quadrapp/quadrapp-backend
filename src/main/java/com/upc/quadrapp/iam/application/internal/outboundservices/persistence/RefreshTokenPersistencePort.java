@@ -12,5 +12,8 @@ public interface RefreshTokenPersistencePort {
 
     /** Revokes every still active token of the family and returns how many were revoked. */
     int revokeFamily(UUID familyId, Instant now);
+
+    /** Revokes every still active token of the user and returns how many were revoked. */
+    int revokeAllOfUser(Long userId, Instant now);
 }
 

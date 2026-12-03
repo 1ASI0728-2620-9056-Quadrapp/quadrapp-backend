@@ -93,7 +93,7 @@ class IamResourceEndpointsIntegrationTest {
 
         mvc.perform(post("/api/v1/iam/invitation-acceptances")
                         .contentType(MediaType.APPLICATION_JSON).content(body))
-                .andExpect(status().isOk())
+                .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.email").value(email))
                 .andExpect(jsonPath("$.fullName").value("Ana Torres"))
                 .andExpect(jsonPath("$.institutionId").value(institutionId))

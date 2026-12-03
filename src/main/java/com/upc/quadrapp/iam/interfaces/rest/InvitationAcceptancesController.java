@@ -32,8 +32,9 @@ public class InvitationAcceptancesController {
             operationId = "acceptInvitation",
             summary = "Accept an invitation",
             description = "Public; the invitation token is the credential. Activates the invited user with its "
-                    + "full name and returns it (200); 400 for invalid data or an unknown token and 409 "
-                    + "when the institution is not active or its email domain is no longer verified."
+                    + "full name and returns it (201, with the user's Location); 400 for invalid data or an "
+                    + "unknown token and 409 when the institution is not active or its email domain is no "
+                    + "longer verified."
     )
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<UserResource> accept(
@@ -46,7 +47,7 @@ public class InvitationAcceptancesController {
                 )
         );
 
-        return ResponseEntity.ok(
+        return ResponseEntity.created(Locations.of("/api/v1/iam/users/{id}", user.getId())).body(
                 UserResourceFromEntityAssembler
                         .toResourceFromEntity(user)
         );

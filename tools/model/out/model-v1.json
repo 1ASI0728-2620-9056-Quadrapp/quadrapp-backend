@@ -1,0 +1,21 @@
+{
+  "version": "v1",
+  "features": [
+    "occupancy_pct",
+    "minute_of_day",
+    "day_of_week",
+    "campus_event"
+  ],
+  "outputs": {
+    "15": "occupancy_15",
+    "30": "occupancy_30",
+    "45": "occupancy_45",
+    "60": "occupancy_60"
+  },
+  "maeByHorizon": {
+    "15": 1.2,
+    "30": 1.6,
+    "45": 1.92,
+    "60": 2.11
+  }
+}

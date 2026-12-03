@@ -3,7 +3,7 @@ package com.upc.quadrapp.iam.domain.services;
 import com.upc.quadrapp.iam.domain.model.aggregates.User;
 import com.upc.quadrapp.iam.domain.model.commands.InviteUserCommand;
 import com.upc.quadrapp.iam.domain.model.commands.AcceptInvitationCommand;
-import com.upc.quadrapp.iam.domain.model.commands.UpdateNotificationPreferencesCommand;
+import com.upc.quadrapp.iam.domain.model.commands.ChangeUserRoleCommand;
 
 public interface UserCommandService {
 
@@ -11,6 +11,6 @@ public interface UserCommandService {
 
     User handle(AcceptInvitationCommand command);
 
-    User handle(UpdateNotificationPreferencesCommand command);
+    User handle(ChangeUserRoleCommand command);
 }
 

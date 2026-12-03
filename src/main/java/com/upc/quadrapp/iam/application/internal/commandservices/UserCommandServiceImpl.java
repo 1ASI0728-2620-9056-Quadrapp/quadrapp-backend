@@ -5,12 +5,13 @@ import com.upc.quadrapp.iam.application.internal.outboundservices.hashing.TokenH
 import com.upc.quadrapp.iam.application.internal.outboundservices.mail.InvitationDeliveryService;
 import com.upc.quadrapp.iam.application.internal.outboundservices.persistence.InstitutionDomainPersistencePort;
 import com.upc.quadrapp.iam.application.internal.outboundservices.persistence.InstitutionPersistencePort;
+import com.upc.quadrapp.iam.application.internal.outboundservices.persistence.RefreshTokenPersistencePort;
 import com.upc.quadrapp.iam.application.internal.outboundservices.persistence.UserPersistencePort;
 import com.upc.quadrapp.iam.application.internal.outboundservices.tokens.SecureTokenGenerator;
 import com.upc.quadrapp.iam.domain.model.aggregates.User;
 import com.upc.quadrapp.iam.domain.model.commands.AcceptInvitationCommand;
 import com.upc.quadrapp.iam.domain.model.commands.InviteUserCommand;
-import com.upc.quadrapp.iam.domain.model.commands.UpdateNotificationPreferencesCommand;
+import com.upc.quadrapp.iam.domain.model.commands.ChangeUserRoleCommand;
 import com.upc.quadrapp.iam.domain.model.valueobjects.EmailAddress;
 import com.upc.quadrapp.iam.domain.model.valueobjects.UserStatus;
 import com.upc.quadrapp.iam.domain.services.UserCommandService;
@@ -38,6 +39,7 @@ public class UserCommandServiceImpl implements UserCommandService {
     private final UserPersistencePort userPersistencePort;
     private final InstitutionPersistencePort institutionPersistencePort;
     private final InstitutionDomainPersistencePort institutionDomainPersistencePort;
+    private final RefreshTokenPersistencePort refreshTokenPersistencePort;
 
     private final IamAuthorizationService authorizationService;
     private final SecureTokenGenerator secureTokenGenerator;
@@ -215,32 +217,39 @@ public class UserCommandServiceImpl implements UserCommandService {
 
     @Override
     @Transactional
-    public User handle(UpdateNotificationPreferencesCommand command) {
+    public User handle(ChangeUserRoleCommand command) {
         var actor = authorizationService.requireAuthenticatedUser();
 
-        authorizationService.requireSelf(
-                actor,
-                command.userId()
-        );
+        if (command.role() == null || !command.role().canBeInvited()) {
+            throw new IllegalArgumentException(
+                    "role: must be ADMIN or OPERATOR"
+            );
+        }
 
         User user = userPersistencePort
                 .findById(command.userId())
+                .filter(target -> authorizationService.canAccessInstitution(
+                        actor, target.getInstitutionId()))
                 .orElseThrow(() -> new IllegalArgumentException(
                         "User not found."
                 ));
 
-        if (user.getStatus() != UserStatus.ACTIVE) {
-            throw new IamConflictException(
-                    "User is not active."
-            );
-        }
-
-        user.updateNotificationPreferences(
-                command.preferences(),
-                Instant.now()
+        authorizationService.requireInstitutionAdmin(
+                actor,
+                user.getInstitutionId()
         );
 
-        return userPersistencePort.save(user);
+        Instant now = Instant.now();
+
+        user.changeRole(command.role(), now);
+
+        User saved = userPersistencePort.save(user);
+
+        // The role travels in the access token, so the open sessions of the user are closed and
+        // its next sign-in carries the new role.
+        refreshTokenPersistencePort.revokeAllOfUser(saved.getId(), now);
+
+        return saved;
     }
 
     private void sendInvitationAfterCommit(

@@ -1,6 +1,7 @@
 package com.upc.quadrapp.prediction.application.internal.queryservices;
 
 import com.upc.quadrapp.iam.interfaces.acl.IamContextFacade;
+import com.upc.quadrapp.occupancy.interfaces.acl.OccupancyContextFacade;
 import com.upc.quadrapp.parkingconfiguration.interfaces.acl.ParkingConfigurationContextFacade;
 import com.upc.quadrapp.prediction.application.internal.outboundservices.events.PredictionEventPublisherPort;
 import com.upc.quadrapp.prediction.application.internal.outboundservices.persistence.ForecastPersistencePort;
@@ -10,6 +11,7 @@ import com.upc.quadrapp.prediction.domain.model.exceptions.PredictionNotFoundExc
 import com.upc.quadrapp.prediction.domain.model.valueobjects.ArrivalAdvice;
 import com.upc.quadrapp.prediction.domain.model.valueobjects.ArrivalCategory;
 import com.upc.quadrapp.prediction.domain.model.valueobjects.ModelAccuracy;
+import com.upc.quadrapp.prediction.domain.model.valueobjects.NextAvailability;
 import com.upc.quadrapp.prediction.domain.model.valueobjects.ForecastAccuracyMetrics;
 import com.upc.quadrapp.prediction.domain.services.ArrivalAdvisor;
 import com.upc.quadrapp.prediction.domain.services.ForecastQueryService;
@@ -27,6 +29,7 @@ public class ForecastQueryServiceImpl implements ForecastQueryService {
 
     private final ForecastPersistencePort forecasts;
     private final ParkingConfigurationContextFacade parkingConfiguration;
+    private final OccupancyContextFacade occupancy;
     private final IamContextFacade iam;
     private final ArrivalAdvisor advisor;
     private final PredictionEventPublisherPort events;
@@ -35,6 +38,7 @@ public class ForecastQueryServiceImpl implements ForecastQueryService {
     public ForecastQueryServiceImpl(
             ForecastPersistencePort forecasts,
             ParkingConfigurationContextFacade parkingConfiguration,
+            OccupancyContextFacade occupancy,
             IamContextFacade iam,
             ArrivalAdvisor advisor,
             PredictionEventPublisherPort events,
@@ -42,6 +46,7 @@ public class ForecastQueryServiceImpl implements ForecastQueryService {
     ) {
         this.forecasts = forecasts;
         this.parkingConfiguration = parkingConfiguration;
+        this.occupancy = occupancy;
         this.iam = iam;
         this.advisor = advisor;
         this.events = events;
@@ -101,6 +106,24 @@ public class ForecastQueryServiceImpl implements ForecastQueryService {
             ));
         }
         return advice;
+    }
+
+    @Override
+    public NextAvailability nextAvailability(Long parkingLotId) {
+        // A lot of another institution reads as missing (same check as Parking Configuration).
+        var lot = parkingConfiguration.findReadableParkingLot(parkingLotId)
+                .orElseThrow(() -> new PredictionNotFoundException("Parking lot not found."));
+        Instant now = clock.instant();
+        int windowMinutes = parkingConfiguration.findPredictionConfiguration(
+                        lot.institutionId(), parkingLotId, now, now.plus(Duration.ofMinutes(60)))
+                .orElseThrow(() -> new PredictionNotFoundException("Parking lot not found."))
+                .flowWindowMinutes();
+        long freeSpaces = occupancy.currentOccupancyForInternalUse(parkingLotId).freeCount();
+        // A lot without flow counting has no exits to estimate from.
+        long exits = occupancy.flowSince(parkingLotId, now.minus(Duration.ofMinutes(windowMinutes)))
+                .map(OccupancyContextFacade.FlowView::exits)
+                .orElse(0L);
+        return advisor.estimateNextAvailability(freeSpaces, exits, windowMinutes);
     }
 
     private void validateParkingLotAccess(Long parkingLotId) {

@@ -7,7 +7,9 @@ import com.upc.quadrapp.parkingconfiguration.infrastructure.persistence.jpa.repo
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -24,6 +26,18 @@ public class ParkingLotPersistenceAdapter
         return mapper.toDomain(
                 repository.save(mapper.toJpa(value))
         );
+    }
+
+    @Override
+    @Transactional
+    public ParkingLot publishLayout(Long id, Instant publishedAt) {
+        if (repository.incrementLayoutVersion(id, publishedAt) == 0) {
+            throw new IllegalStateException("Parking lot was not found while publishing its layout.");
+        }
+
+        return repository.findById(id)
+                .map(mapper::toDomain)
+                .orElseThrow();
     }
 
     @Override
