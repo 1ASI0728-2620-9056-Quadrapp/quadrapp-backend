@@ -28,7 +28,8 @@ public class ConsoleController {
             operationId = "getParkingLotOverview",
             summary = "Get the state of a parking lot during the shift",
             description = "ADMIN and OPERATOR of the institution (403 for other roles). Capacity, free, occupied and "
-                    + "unknown spaces, flow of the configured window, expected saturation and freshness (US29, TS17). "
+                    + "unknown spaces, flow of the configured window (lot totals and flow.accesses with the entries and "
+                    + "exits of each access that counts flow), expected saturation and freshness (US29, TS17). "
                     + "A section that could not be read comes null and listed in unavailable (200); 404 when the "
                     + "parking lot does not exist or belongs to another institution."
     )
