@@ -86,3 +86,4 @@ The campus edge (`quadrapp-edge`, Python) can run on the same instance: the sens
 2. Create its MQTT credential: `scripts/add-gateway.sh <tenantId> <gatewayId>` (for the demo, `1 demo-gw-01`) and put the password in `.env` as `EDGE_MQTT_PASSWORD`.
 3. Set `EDGE_DOMAIN` (for example `edge.<ip>.sslip.io`), `EDGE_DEVICE_API_KEY` and `EDGE_ADMIN_API_KEY` in `.env`, and optionally `EDGE_TENANT_ID` / `EDGE_GATEWAY_ID`.
 4. `docker compose --profile edge up -d --build edge caddy`, then register the gateway's sensors in the edge (its `/api/v1/devices` admin API, reachable only inside the Docker network: `docker compose exec edge ...`).
+5. `docker compose --profile edge up -d edge-emulator` keeps the spaces no Wokwi node covers alive (by default `demo-ss-c1-*`, `demo-ss-c2-*` and `demo-ss-s1-*`; Wokwi nodes 1 and 2 cover `demo-ss-n1-01..08`). Override the list with `EDGE_EMULATOR_SPACES` in `.env`; stop it with `docker compose stop edge-emulator`.

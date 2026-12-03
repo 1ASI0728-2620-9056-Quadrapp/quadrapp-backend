@@ -131,6 +131,31 @@ services:
     mem_limit: 192m
     logging: *logging
 
+  # Emulated sensor nodes for the spaces no Wokwi node covers (Wokwi nodes 1-2 cover n1-01..08),
+  # so the demo parking lot is alive even when nobody runs Wokwi. Profile "edge"; stop it with
+  # `docker compose stop edge-emulator`. With Wokwi node 3 (c1-01..04) running, set EDGE_EMULATOR_SPACES
+  # in .env without those four.
+  edge-emulator:
+    profiles: ["edge"]
+    image: quadrapp-edge:local
+    restart: unless-stopped
+    depends_on:
+      edge:
+        condition: service_healthy
+    environment:
+      EDGE_DEVICE_API_KEY: ${EDGE_DEVICE_API_KEY:-}
+      EMULATOR_SPACES: ${EDGE_EMULATOR_SPACES:-demo-ss-c1-01 demo-ss-c1-02 demo-ss-c1-03 demo-ss-c1-04 demo-ss-c1-05 demo-ss-c1-06 demo-ss-c1-07 demo-ss-c1-08 demo-ss-c2-01 demo-ss-c2-02 demo-ss-c2-03 demo-ss-c2-04 demo-ss-c2-05 demo-ss-c2-06 demo-ss-c2-07 demo-ss-c2-08 demo-ss-s1-01 demo-ss-s1-02 demo-ss-s1-03 demo-ss-s1-04 demo-ss-s1-05 demo-ss-s1-06 demo-ss-s1-07 demo-ss-s1-08}
+    entrypoint: ["sh", "-c"]
+    command:
+      - >-
+        exec python -u tools/node_emulator.py --edge-url http://edge:5000
+        --api-key "$$EDGE_DEVICE_API_KEY" --period 5 --pass-sensor demo-ps-01
+        --spaces $$EMULATOR_SPACES
+    healthcheck:
+      disable: true
+    mem_limit: 64m
+    logging: *logging
+
   # PostgreSQL 16 with its data on a named volume. Not published on the host.
   postgres:
     image: postgres:16-alpine
