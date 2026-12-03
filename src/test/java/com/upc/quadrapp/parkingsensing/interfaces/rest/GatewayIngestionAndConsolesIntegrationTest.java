@@ -99,8 +99,9 @@ class GatewayIngestionAndConsolesIntegrationTest {
                 .andExpect(jsonPath("$.devices[1].status").value("OPERATIONAL"))
                 .andExpect(jsonPath("$.devices[1].spaceLabel").value("S-1"))
                 .andExpect(jsonPath("$.devices[1].expectedReportIntervalSec").value(60));
-        getAs("/api/v1/console/overview?lotId=" + layout.parkingLotId)
+        getAs("/api/v1/parking-lots/" + layout.parkingLotId + "/overview")
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.lotId").value(layout.parkingLotId))
                 .andExpect(jsonPath("$.capacity").value(2))
                 .andExpect(jsonPath("$.occupied").value(1))
                 .andExpect(jsonPath("$.unknown").value(1))
@@ -112,7 +113,17 @@ class GatewayIngestionAndConsolesIntegrationTest {
 
         as(driver);
         getAs("/api/v1/devices/health?lotId=" + layout.parkingLotId).andExpect(status().isForbidden());
-        getAs("/api/v1/console/overview?lotId=" + layout.parkingLotId).andExpect(status().isForbidden());
+        getAs("/api/v1/parking-lots/" + layout.parkingLotId + "/overview").andExpect(status().isForbidden());
+    }
+
+    @Test
+    void theOverviewIsAReadModelOfTheParkingLotAndNoOtherCompositeRouteExists() throws Exception {
+        long otherInstitutionLot = OccupancyTestLayout.create(jdbc, 1, 10).parkingLotId;
+        as(admin);
+
+        getAs("/api/v1/parking-lots/" + otherInstitutionLot + "/overview").andExpect(status().isNotFound());
+        getAs("/api/v1/console/overview?lotId=" + layout.parkingLotId).andExpect(status().isNotFound());
+        getAs("/api/v1/mobile/home?lotId=" + layout.parkingLotId).andExpect(status().isNotFound());
     }
 
     @Test

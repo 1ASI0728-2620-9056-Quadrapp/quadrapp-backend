@@ -1,7 +1,5 @@
 package com.upc.quadrapp.occupancy.interfaces.rest;
 
-import com.upc.quadrapp.occupancy.domain.model.commands.CreateOccupancySnapshotCommand;
-import com.upc.quadrapp.occupancy.domain.services.OccupancyCommandService;
 import com.upc.quadrapp.occupancy.domain.services.OccupancyQueryService;
 import com.upc.quadrapp.occupancy.interfaces.rest.resources.OccupancySnapshotResource;
 import com.upc.quadrapp.occupancy.interfaces.rest.resources.OccupancySummaryResource;
@@ -11,7 +9,6 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -23,10 +20,9 @@ import java.util.List;
 @RestController
 @RequiredArgsConstructor
 @RequestMapping(produces = MediaType.APPLICATION_JSON_VALUE)
-@Tag(name = "Occupancy", description = "Current occupancy and historical snapshots")
+@Tag(name = "Occupancy", description = "Current occupancy and the snapshots the system records every minute")
 public class OccupancyController {
 
-    private final OccupancyCommandService commands;
     private final OccupancyQueryService queries;
 
     @Operation(
@@ -95,28 +91,11 @@ public class OccupancyController {
     }
 
     @Operation(
-            operationId = "createZoneOccupancySnapshot",
-            summary = "Record an occupancy snapshot of a zone",
-            description = "Any user of the institution that owns the zone. Stores the current counts of the "
-                    + "zone as a snapshot and returns it (201); 404 when the zone does not exist or belongs "
-                    + "to another institution."
-    )
-    @PostMapping("/api/v1/zones/{zoneId}/occupancy-snapshots")
-    public ResponseEntity<OccupancySnapshotResource> createSnapshot(
-            @PathVariable Long zoneId
-    ) {
-        var snapshot = commands.handle(
-                new CreateOccupancySnapshotCommand(zoneId)
-        );
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(OccupancySnapshotResource.from(snapshot));
-    }
-
-    @Operation(
             operationId = "listZoneOccupancySnapshots",
             summary = "List the occupancy snapshots of a zone",
             description = "Any user of the institution that owns the zone. Returns the snapshots between from "
-                    + "and to (ISO-8601), or of the last 24 hours when both are omitted (200); 400 when "
+                    + "and to (ISO-8601), or of the last 24 hours when both are omitted (200). Snapshots are "
+                    + "recorded by the system every minute; clients cannot create them. 400 when "
                     + "only one bound is given or from is after to, and 404 when the zone does not exist or "
                     + "belongs to another institution."
     )

@@ -5,6 +5,10 @@ import com.upc.quadrapp.occupancy.OccupancyTestLayout;
 import com.upc.quadrapp.occupancy.domain.services.OccupancyCommandService;
 import com.upc.quadrapp.parkingconfiguration.domain.model.events.CampusEventCancelled;
 import com.upc.quadrapp.parkingconfiguration.domain.model.events.CampusEventProvided;
+import com.upc.quadrapp.prediction.domain.model.commands.GenerateForecastsCommand;
+import com.upc.quadrapp.prediction.domain.model.valueobjects.ConfidenceLevel;
+import com.upc.quadrapp.prediction.domain.model.valueobjects.ForecastMethod;
+import com.upc.quadrapp.prediction.domain.model.valueobjects.ForecastTrigger;
 import com.upc.quadrapp.prediction.domain.services.ForecastCommandService;
 import com.upc.quadrapp.support.QuadrappIntegrationTest;
 import org.junit.jupiter.api.BeforeEach;
@@ -39,7 +43,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.mockito.Mockito.doReturn;
@@ -171,26 +174,27 @@ class ForecastRunsIntegrationTest {
     }
 
     @Test
-    void allSpacesUnknownUseTheHistoryWithLowConfidenceOrAnswer409WithoutIt() throws Exception {
-        mvc.perform(post("/api/v1/parking-lots/{id}/forecasts", lot.parkingLotId).with(jwt()))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message").value("Cannot forecast occupancy when all spaces are unknown."));
+    void allSpacesUnknownUseTheHistoryWithLowConfidenceOrGenerateNothingWithoutIt() throws Exception {
+        assertThatThrownBy(() -> forecasts.handle(new GenerateForecastsCommand(lot.parkingLotId)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Cannot forecast occupancy when all spaces are unknown.");
+        assertThat(rows(lot.parkingLotId)).isEmpty();
 
         history(jdbc, lot, 1, 2, 2, 80);
         history(jdbc, lot, 2, 2, 2, 80);
 
-        mvc.perform(post("/api/v1/parking-lots/{id}/forecasts", lot.parkingLotId).with(jwt()))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.length()").value(4))
-                .andExpect(jsonPath("$[0].expectedOccupancyPct").value(50.0))
-                .andExpect(jsonPath("$[0].confidenceLevel").value("LOW"))
-                .andExpect(jsonPath("$[0].method").value("FALLBACK"))
-                .andExpect(jsonPath("$[0].trigger").value("SCHEDULED"))
-                .andExpect(jsonPath("$[0].runId").isNotEmpty())
-                .andExpect(jsonPath("$[0].runSlot").isNotEmpty());
+        assertThat(forecasts.handle(new GenerateForecastsCommand(lot.parkingLotId))).hasSize(4).allSatisfy(forecast -> {
+            assertThat(forecast.expectedOccupancyPct()).isEqualByComparingTo("50.00");
+            assertThat(forecast.confidenceLevel()).isEqualTo(ConfidenceLevel.LOW);
+            assertThat(forecast.method()).isEqualTo(ForecastMethod.FALLBACK);
+            assertThat(forecast.trigger()).isEqualTo(ForecastTrigger.SCHEDULED);
+        });
+        assertThat(rows(lot.parkingLotId)).hasSize(4);
         mvc.perform(get("/api/v1/parking-lots/{id}/forecasts", lot.parkingLotId).with(jwt()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(4))
+                .andExpect(jsonPath("$[0].runId").isNotEmpty())
+                .andExpect(jsonPath("$[0].runSlot").isNotEmpty())
                 .andExpect(jsonPath("$[0].modelVersion").value("weekly-slot-average-v1"));
     }
 
