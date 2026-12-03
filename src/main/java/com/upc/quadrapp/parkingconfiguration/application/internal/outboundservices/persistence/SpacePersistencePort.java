@@ -11,6 +11,13 @@ public interface SpacePersistencePort {
 
     Optional<Space> findById(Long id);
 
+    /**
+     * Stores only the label, type and active flag of an existing space, leaving its occupancy
+     * state untouched so a concurrent sensor detection is never overwritten, and returns the space
+     * as stored afterwards.
+     */
+    Space updateDefinition(Space value);
+
     Optional<Space> findByIdForOccupancyUpdate(Long id);
 
     List<Space> findByLevelId(Long levelId);

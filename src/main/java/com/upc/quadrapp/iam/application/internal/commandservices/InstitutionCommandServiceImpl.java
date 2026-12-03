@@ -7,6 +7,7 @@ import com.upc.quadrapp.iam.application.internal.outboundservices.persistence.In
 import com.upc.quadrapp.iam.domain.model.aggregates.Institution;
 import com.upc.quadrapp.iam.domain.model.commands.AddInstitutionDomainCommand;
 import com.upc.quadrapp.iam.domain.model.commands.CreateInstitutionCommand;
+import com.upc.quadrapp.iam.domain.model.commands.RetireInstitutionDomainCommand;
 import com.upc.quadrapp.iam.domain.model.commands.VerifyInstitutionDomainCommand;
 import com.upc.quadrapp.iam.domain.model.entities.InstitutionDomain;
 import com.upc.quadrapp.iam.domain.model.valueobjects.InstitutionDomainName;
@@ -159,6 +160,7 @@ public class InstitutionCommandServiceImpl
         InstitutionDomain institutionDomain =
                 institutionDomainPersistencePort
                         .findById(command.institutionDomainId())
+                        .filter(domain -> !domain.isRetired())
                         .orElseThrow(() -> new IllegalArgumentException(
                                 "Institution domain not found."
                         ));
@@ -195,5 +197,35 @@ public class InstitutionCommandServiceImpl
                 institutionDomain
         );
     }
-}
 
+    /**
+     * A retired domain enables no new account and leaves the list of the institution, while the
+     * accounts already verified on it keep their access; any institution can claim it again.
+     */
+    @Override
+    @Transactional
+    public void handle(RetireInstitutionDomainCommand command) {
+        var actor = authorizationService.requireActor(
+                command.requestedByUserId()
+        );
+
+        authorizationService.requireInstitutionAdmin(
+                actor,
+                command.institutionId()
+        );
+
+        InstitutionDomain institutionDomain =
+                institutionDomainPersistencePort
+                        .findById(command.institutionDomainId())
+                        .filter(domain -> domain.getInstitutionId()
+                                .equals(command.institutionId()))
+                        .filter(domain -> !domain.isRetired())
+                        .orElseThrow(() -> new IllegalArgumentException(
+                                "Institution domain not found."
+                        ));
+
+        institutionDomain.retire(Instant.now());
+
+        institutionDomainPersistencePort.save(institutionDomain);
+    }
+}

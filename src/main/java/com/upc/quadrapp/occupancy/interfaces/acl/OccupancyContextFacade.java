@@ -94,6 +94,19 @@ public class OccupancyContextFacade {
     public record FlowView(long entries, long exits) {}
 
     /**
+     * The flow of {@link #flowSince} split by access: one item per access that counts flow (zero
+     * counts included), ordered by access ID; empty when none counts it. Internal read: the caller
+     * checks access to the parking lot.
+     */
+    public List<AccessFlowView> flowByAccessSince(Long parkingLotId, Instant since) {
+        return passages.flowByAccessSince(parkingLotId, since).stream()
+                .map(flow -> new AccessFlowView(flow.accessPointId(), flow.entries(), flow.exits()))
+                .toList();
+    }
+
+    public record AccessFlowView(Long accessId, long entries, long exits) {}
+
+    /**
      * Lot totals of the minute snapshot closest to {@code at} within {@code ±tolerance}; empty
      * when there is none. Internal read for system jobs (it does not check the caller).
      */

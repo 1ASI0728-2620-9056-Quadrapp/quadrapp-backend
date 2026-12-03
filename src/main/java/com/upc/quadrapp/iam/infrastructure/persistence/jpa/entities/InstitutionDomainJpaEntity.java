@@ -9,7 +9,9 @@ import lombok.Setter;
 import java.time.Instant;
 
 @Entity
-@Table(schema = "iam", name = "institution_domains", uniqueConstraints = @UniqueConstraint(name = "uk_institution_domains_institution_domain", columnNames = {"institution_id", "domain"}),
+// The domain is unique per institution and verified globally only among domains not retired:
+// partial unique indexes of the migrations, which JPA cannot declare.
+@Table(schema = "iam", name = "institution_domains",
         check = @CheckConstraint(name = "ck_institution_domains_lowercase", constraint = "domain = lower(domain)"))
 @Getter
 @Setter
@@ -39,6 +41,9 @@ public class InstitutionDomainJpaEntity {
 
     @Column(name = "verified_at", columnDefinition = "timestamptz")
     private Instant verifiedAt;
+
+    @Column(name = "retired_at", columnDefinition = "timestamptz")
+    private Instant retiredAt;
 
     @Column(name = "created_at", nullable = false, columnDefinition = "timestamptz default now()")
     private Instant createdAt;

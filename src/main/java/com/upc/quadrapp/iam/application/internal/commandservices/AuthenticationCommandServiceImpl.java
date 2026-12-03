@@ -315,12 +315,15 @@ public class AuthenticationCommandServiceImpl
             return user.getInstitutionId() == null;
         }
 
-        Optional<Long> verifiedInstitutionId =
-                findInstitutionForEmail(user.getEmail());
-
-        return verifiedInstitutionId.isPresent() &&
-                verifiedInstitutionId.get()
-                        .equals(user.getInstitutionId());
+        // An existing account keeps its access while its institution is active and its domain was
+        // verified for that institution, even if the domain was retired later (US30, scenario 2).
+        return institutionDomainPersistencePort.wasVerifiedForInstitution(
+                user.getInstitutionId(),
+                user.getEmail().domain()
+        ) && institutionPersistencePort
+                .findById(user.getInstitutionId())
+                .filter(institution -> institution.isActive())
+                .isPresent();
     }
 
     private AuthenticationResult createSession(

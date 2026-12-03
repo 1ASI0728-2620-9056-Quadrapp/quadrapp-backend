@@ -1,8 +1,10 @@
 package com.upc.quadrapp.analytics.interfaces.rest;
 
 import com.upc.quadrapp.analytics.domain.model.exceptions.AnalyticsNotFoundException;
+import com.upc.quadrapp.analytics.domain.model.exceptions.ReportFormatNotAvailableException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -24,6 +26,16 @@ public class AnalyticsExceptionHandler {
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ApiError> invalidArgument(IllegalArgumentException exception) {
         return error(HttpStatus.BAD_REQUEST, exception.getMessage());
+    }
+
+    @ExceptionHandler(ReportFormatNotAvailableException.class)
+    public ResponseEntity<ApiError> formatNotAvailable(ReportFormatNotAvailableException exception) {
+        return error(HttpStatus.UNPROCESSABLE_CONTENT, exception.getMessage());
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiError> unreadableBody() {
+        return error(HttpStatus.BAD_REQUEST, "The request body is not valid.");
     }
 
     @ExceptionHandler(MissingServletRequestParameterException.class)

@@ -2,6 +2,7 @@ package com.upc.quadrapp.parkingconfiguration.infrastructure.persistence.jpa.ada
 
 import com.upc.quadrapp.parkingconfiguration.application.internal.outboundservices.persistence.ParkingLotPersistencePort;
 import com.upc.quadrapp.parkingconfiguration.domain.model.aggregates.ParkingLot;
+import com.upc.quadrapp.parkingconfiguration.domain.model.exceptions.LayoutVersionConflictException;
 import com.upc.quadrapp.parkingconfiguration.infrastructure.persistence.jpa.mappers.ParkingConfigurationJpaMapper;
 import com.upc.quadrapp.parkingconfiguration.infrastructure.persistence.jpa.repositories.ParkingLotJpaRepository;
 
@@ -33,6 +34,18 @@ public class ParkingLotPersistenceAdapter
     public ParkingLot publishLayout(Long id, Instant publishedAt) {
         if (repository.incrementLayoutVersion(id, publishedAt) == 0) {
             throw new IllegalStateException("Parking lot was not found while publishing its layout.");
+        }
+
+        return repository.findById(id)
+                .map(mapper::toDomain)
+                .orElseThrow();
+    }
+
+    @Override
+    @Transactional
+    public ParkingLot publishLayout(Long id, int baseVersion, Instant publishedAt) {
+        if (repository.incrementLayoutVersionFrom(id, baseVersion, publishedAt) == 0) {
+            throw new LayoutVersionConflictException(baseVersion);
         }
 
         return repository.findById(id)

@@ -111,7 +111,7 @@ class IamResourceEndpointsIntegrationTest {
         mvc.perform(patchStatus("/api/v1/iam/institutions/{institutionId}/domains/{domainId}", "UNVERIFIED",
                         institutionId, domainId))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("status: must be VERIFIED"));
+                .andExpect(jsonPath("$.message").value("status: must be VERIFIED or RETIRED"));
         mvc.perform(patchStatus("/api/v1/iam/institutions/{institutionId}/domains/{domainId}", "VERIFIED",
                         institutionId, foreignDomainId))
                 .andExpect(status().isNotFound());

@@ -82,9 +82,19 @@ public class ConsoleOverviewService {
 
     private ConsoleOverview.Flow flow(Long parkingLotId, int windowMinutes, Instant now, List<String> unavailable) {
         try {
-            return occupancy.flowSince(parkingLotId, now.minus(Duration.ofMinutes(windowMinutes)))
-                    .map(view -> new ConsoleOverview.Flow(view.entries(), view.exits(), windowMinutes))
-                    .orElse(null);
+            // One read of the window per access; the lot totals are its sums, so they always add up.
+            List<ConsoleOverview.AccessFlow> accesses = occupancy
+                    .flowByAccessSince(parkingLotId, now.minus(Duration.ofMinutes(windowMinutes))).stream()
+                    .map(view -> new ConsoleOverview.AccessFlow(view.accessId(), view.entries(), view.exits()))
+                    .toList();
+            if (accesses.isEmpty()) {
+                return null;
+            }
+            return new ConsoleOverview.Flow(
+                    accesses.stream().mapToLong(ConsoleOverview.AccessFlow::entries).sum(),
+                    accesses.stream().mapToLong(ConsoleOverview.AccessFlow::exits).sum(),
+                    windowMinutes,
+                    accesses);
         } catch (RuntimeException failure) {
             LOGGER.warn("Flow of parking lot {} is not available for the console.", parkingLotId, failure);
             unavailable.add(FLOW);

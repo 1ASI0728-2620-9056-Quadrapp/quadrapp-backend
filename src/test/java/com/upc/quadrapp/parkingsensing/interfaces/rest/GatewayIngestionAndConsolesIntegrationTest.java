@@ -18,6 +18,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -114,6 +115,51 @@ class GatewayIngestionAndConsolesIntegrationTest {
         as(driver);
         getAs("/api/v1/devices/health?lotId=" + layout.parkingLotId).andExpect(status().isForbidden());
         getAs("/api/v1/parking-lots/" + layout.parkingLotId + "/overview").andExpect(status().isForbidden());
+    }
+
+    @Test
+    void theOverviewSplitsTheFlowOfTheWindowByAccess() throws Exception {
+        long sideGate = access("Side gate", true);
+        Instant now = Instant.now();
+        passage(layout.accessId, "IN", now.minus(Duration.ofMinutes(2)));
+        passage(layout.accessId, "IN", now.minus(Duration.ofMinutes(5)));
+        passage(layout.accessId, "OUT", now.minus(Duration.ofMinutes(7)));
+        passage(sideGate, "IN", now.minus(Duration.ofMinutes(1)));
+        passage(sideGate, "OUT", now.minus(Duration.ofMinutes(3)));
+        passage(sideGate, "OUT", now.minus(Duration.ofMinutes(4)));
+        passage(sideGate, "OUT", now.minus(Duration.ofMinutes(10)));
+        passage(sideGate, "IN", now.minus(Duration.ofMinutes(20)));
+        as(admin);
+
+        getAs("/api/v1/parking-lots/" + layout.parkingLotId + "/overview")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.flow.entries").value(3))
+                .andExpect(jsonPath("$.flow.exits").value(4))
+                .andExpect(jsonPath("$.flow.windowMin").value(15))
+                .andExpect(jsonPath("$.flow.accesses.length()").value(2))
+                .andExpect(jsonPath("$.flow.accesses[0].accessId").value(layout.accessId))
+                .andExpect(jsonPath("$.flow.accesses[0].entries").value(2))
+                .andExpect(jsonPath("$.flow.accesses[0].exits").value(1))
+                .andExpect(jsonPath("$.flow.accesses[1].accessId").value(sideGate))
+                .andExpect(jsonPath("$.flow.accesses[1].entries").value(1))
+                .andExpect(jsonPath("$.flow.accesses[1].exits").value(3));
+    }
+
+    @Test
+    void theLotTotalsOfTheFlowStillCountOnlyTheWindowAndTheAccessesThatCountFlow() throws Exception {
+        long exitOnly = access("Exit lane", false);
+        Instant now = Instant.now();
+        passage(layout.accessId, "IN", now.minus(Duration.ofMinutes(2)));
+        passage(layout.accessId, "OUT", now.minus(Duration.ofMinutes(6)));
+        passage(layout.accessId, "IN", now.minus(Duration.ofMinutes(30)));
+        passage(exitOnly, "OUT", now.minus(Duration.ofMinutes(1)));
+        as(admin);
+
+        getAs("/api/v1/parking-lots/" + layout.parkingLotId + "/overview")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.flow.entries").value(1))
+                .andExpect(jsonPath("$.flow.exits").value(1))
+                .andExpect(jsonPath("$.flow.windowMin").value(15));
     }
 
     @Test
@@ -260,6 +306,19 @@ class GatewayIngestionAndConsolesIntegrationTest {
             Thread.sleep(50);
         }
         assertThat(current).isEqualTo(expected);
+    }
+
+    private long access(String name, boolean flowCounting) {
+        return jdbc.queryForObject("insert into configuration.accesses (lot_id, name, type, flow_counting_enabled, "
+                + "created_at, updated_at) values (?, ?, 'ENTRY', ?, now(), now()) returning id", Long.class,
+                layout.parkingLotId, name, flowCounting);
+    }
+
+    /** A passage as Occupancy records it from a Parking Sensing event. */
+    private void passage(long accessId, String direction, Instant passedAt) {
+        jdbc.update("insert into occupancy.vehicle_passages (event_id, tenant_id, parking_lot_id, access_point_id, "
+                + "direction, passed_at, recorded_at) values (?, ?, ?, ?, ?, ?, now())", UUID.randomUUID().toString(),
+                layout.institutionId, layout.parkingLotId, accessId, direction, Timestamp.from(passedAt));
     }
 
     private long user(String role, Long institutionId) {
