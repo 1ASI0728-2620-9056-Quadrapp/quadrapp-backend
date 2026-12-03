@@ -1,5 +1,6 @@
 package com.upc.quadrapp.analytics.application.internal.queryservices;
 
+import com.upc.quadrapp.analytics.application.internal.accesscontrol.ParkingStaffAccess;
 import com.upc.quadrapp.analytics.application.internal.outboundservices.acl.OccupancyHistoryPort;
 import com.upc.quadrapp.analytics.application.internal.outboundservices.acl.ParkingLotAccessPort;
 import com.upc.quadrapp.analytics.application.internal.outboundservices.acl.PredictionAccuracyPort;
@@ -16,7 +17,6 @@ import com.upc.quadrapp.analytics.domain.model.valueobjects.PeakAnalysis;
 import com.upc.quadrapp.analytics.domain.services.AnalyticsQueryService;
 import com.upc.quadrapp.analytics.domain.services.PeakHoursAnalyzer;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 
 import java.time.ZoneId;
@@ -31,6 +31,7 @@ import java.time.ZoneId;
 public class AnalyticsQueryServiceImpl implements AnalyticsQueryService {
 
     private final ParkingLotAccessPort parkingLots;
+    private final ParkingStaffAccess staffAccess;
     private final OccupancyHistoryPort occupancy;
     private final PredictionAccuracyPort prediction;
     private final PeakHoursAnalyzer peakHours;
@@ -38,11 +39,13 @@ public class AnalyticsQueryServiceImpl implements AnalyticsQueryService {
 
     public AnalyticsQueryServiceImpl(
             ParkingLotAccessPort parkingLots,
+            ParkingStaffAccess staffAccess,
             OccupancyHistoryPort occupancy,
             PredictionAccuracyPort prediction,
             @Value("${quadrapp.analytics.time-zone:${quadrapp.prediction.time-zone:America/Lima}}") ZoneId timeZone
     ) {
         this.parkingLots = parkingLots;
+        this.staffAccess = staffAccess;
         this.occupancy = occupancy;
         this.prediction = prediction;
         this.peakHours = new PeakHoursAnalyzer();
@@ -95,10 +98,6 @@ public class AnalyticsQueryServiceImpl implements AnalyticsQueryService {
     }
 
     private Long requireReadableLot(Long parkingLotId) {
-        if (!parkingLots.currentUserIsStaff()) {
-            throw new AccessDeniedException("Analytics is only available to the parking staff.");
-        }
-        return parkingLots.readableParkingLotInstitution(parkingLotId)
-                .orElseThrow(() -> new AnalyticsNotFoundException("Parking lot not found."));
+        return staffAccess.requireReadableLot(parkingLotId);
     }
 }
