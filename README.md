@@ -24,7 +24,7 @@ export SPRING_PROFILES_ACTIVE=dev
 
 Without a mail server, set `MAIL_DELIVERY=log` (dev profile only): the access codes and invitations are written to the log as `[DEV MAIL]` instead of being sent.
 
-Optional variables: `MAIL_HOST`, `MAIL_PORT` (Mailpit on `127.0.0.1:1025` by default), `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM` and `INVITATION_URL_BASE`.
+Optional variables: `MAIL_HOST`, `MAIL_PORT` (Mailpit on `127.0.0.1:1025` by default), `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`, `INVITATION_URL_BASE` and `CORS_ALLOWED_ORIGINS` (comma-separated browser origins allowed by CORS; default `http://localhost:4200,http://localhost:5173`).
 
 ### Sensor readings
 
