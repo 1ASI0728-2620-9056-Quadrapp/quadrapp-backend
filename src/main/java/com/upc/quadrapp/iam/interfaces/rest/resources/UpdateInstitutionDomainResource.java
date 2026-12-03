@@ -4,8 +4,13 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 
 /**
- * Partial update of an institution domain. The only supported change is verifying it, so
- * {@code status} must be {@code VERIFIED}.
+ * Partial update of an institution domain. {@code status} is {@code VERIFIED}, to verify the
+ * domain, or {@code RETIRED}, to retire it.
  */
 public record UpdateInstitutionDomainResource(
-        @NotNull @Pattern(regexp = "VERIFIED", message = "must be VERIFIED") String status) {}
+        @NotNull @Pattern(regexp = "VERIFIED|RETIRED", message = "must be VERIFIED or RETIRED") String status) {
+
+    public boolean retires() {
+        return "RETIRED".equals(status);
+    }
+}

@@ -10,14 +10,17 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.ResultActions;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
  * US30: the administrator manages the email domains that may register in the institution. A
- * domain the administrator adds enables registration once a platform administrator verifies it.
+ * domain the administrator adds enables registration once a platform administrator verifies it; a
+ * retired domain stops enabling new accounts but keeps the accounts already verified on it.
  */
 public class ManageEmailDomainsSteps extends AcceptanceSteps {
 
@@ -27,6 +30,8 @@ public class ManageEmailDomainsSteps extends AcceptanceSteps {
     private long institutionId;
     private long adminId;
     private String domain;
+    private long domainId;
+    private String verifiedUserEmail;
     private ResultActions response;
 
     @Dado("que el administrador pertenece a una institución registrada")
@@ -70,6 +75,54 @@ public class ManageEmailDomainsSteps extends AcceptanceSteps {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.user.email").value(email))
                 .andExpect(jsonPath("$.user.role").value("DRIVER"))
+                .andExpect(jsonPath("$.user.institutionId").value(institutionId))
+                .andExpect(jsonPath("$.accessToken").isNotEmpty());
+    }
+
+    @Dado("que un dominio deja de pertenecer a la institución")
+    public void aDomainNoLongerBelongsToTheInstitution() {
+        theAdministratorBelongsToARegisteredInstitution();
+        domain = "old-" + suffix + ".edu.pe";
+        domainId = verifiedDomain(institutionId, domain);
+        verifiedUserEmail = "estudiante@" + domain;
+        user(institutionId, "DRIVER", verifiedUserEmail);
+    }
+
+    @Cuando("el administrador lo retira")
+    public void theAdministratorRetiresIt() throws Exception {
+        response = patchAs(adminId, "/api/v1/iam/institutions/{institutionId}/domains/{domainId}", """
+                {"status": "RETIRED"}
+                """, institutionId, domainId);
+    }
+
+    @Entonces("el sistema impide nuevos registros con ese dominio y conserva las cuentas ya verificadas.")
+    public void newRegistrationsAreRefusedAndVerifiedAccountsAreKept() throws Exception {
+        response.andExpect(status().isNoContent());
+
+        String newEmail = "nuevo@" + domain;
+        postAnonymously("/api/v1/iam/auth/request-otp", """
+                {"email": "%s"}
+                """.formatted(newEmail))
+                .andExpect(status().isAccepted());
+        verify(otpDelivery, never()).send(eq(newEmail), anyString());
+        postAnonymously("/api/v1/iam/auth/sign-in", """
+                {"email": "%s", "otpCode": "123456"}
+                """.formatted(newEmail))
+                .andExpect(status().isUnauthorized());
+        assertThat(jdbc.queryForObject("select count(*) from iam.users where email = ?", Integer.class, newEmail))
+                .isZero();
+
+        postAnonymously("/api/v1/iam/auth/request-otp", """
+                {"email": "%s"}
+                """.formatted(verifiedUserEmail))
+                .andExpect(status().isAccepted());
+        ArgumentCaptor<String> code = ArgumentCaptor.forClass(String.class);
+        verify(otpDelivery).send(eq(verifiedUserEmail), code.capture());
+        postAnonymously("/api/v1/iam/auth/sign-in", """
+                {"email": "%s", "otpCode": "%s"}
+                """.formatted(verifiedUserEmail, code.getValue()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.user.email").value(verifiedUserEmail))
                 .andExpect(jsonPath("$.user.institutionId").value(institutionId))
                 .andExpect(jsonPath("$.accessToken").isNotEmpty());
     }

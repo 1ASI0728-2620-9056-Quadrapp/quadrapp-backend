@@ -29,23 +29,28 @@ public class InstitutionDomainPersistenceAdapter implements InstitutionDomainPer
 
     @Override
     public Optional<InstitutionDomain> findVerifiedByDomain(String domain) {
-        return repository.findByDomainAndVerifiedAtIsNotNull(domain).map(mapper::toDomain);
+        return repository.findByDomainAndVerifiedAtIsNotNullAndRetiredAtIsNull(domain).map(mapper::toDomain);
+    }
+
+    @Override
+    public boolean wasVerifiedForInstitution(Long institutionId, String domain) {
+        return repository.existsByInstitutionIdAndDomainAndVerifiedAtIsNotNull(institutionId, domain);
     }
 
     @Override
     public boolean existsByDomain(String domain) {
-        return repository.existsByDomain(domain);
+        return repository.existsByDomainAndRetiredAtIsNull(domain);
     }
 
     @Override
     public boolean existsByInstitutionIdAndDomain(Long institutionId, String domain) {
-        return repository.existsByInstitutionIdAndDomain(institutionId, domain);
+        return repository.existsByInstitutionIdAndDomainAndRetiredAtIsNull(institutionId, domain);
     }
 
     @Override
     public List<InstitutionDomain> findByInstitutionId(Long institutionId
     ) {
-        return repository.findByInstitutionId(institutionId)
+        return repository.findByInstitutionIdAndRetiredAtIsNull(institutionId)
                 .stream()
                 .map(mapper::toDomain)
                 .toList();
