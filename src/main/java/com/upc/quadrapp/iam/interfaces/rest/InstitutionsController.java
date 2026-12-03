@@ -9,6 +9,7 @@ import com.upc.quadrapp.iam.application.internal.outboundservices.security.Curre
 
 import com.upc.quadrapp.iam.domain.model.commands.AddInstitutionDomainCommand;
 import com.upc.quadrapp.iam.domain.model.commands.CreateInstitutionCommand;
+import com.upc.quadrapp.iam.domain.model.commands.RetireInstitutionDomainCommand;
 import com.upc.quadrapp.iam.domain.model.commands.VerifyInstitutionDomainCommand;
 import com.upc.quadrapp.iam.domain.model.queries.GetInstitutionByIdQuery;
 import com.upc.quadrapp.iam.domain.model.queries.GetInstitutionDomainsQuery;
@@ -221,7 +222,7 @@ public class InstitutionsController {
             operationId = "listInstitutionDomains",
             summary = "List the email domains of an institution",
             description = "Administrators of the institution and platform administrators. Returns the domains "
-                    + "of the institution (200); 403 for other users."
+                    + "of the institution, without the retired ones (200); 403 for other users."
     )
     @GetMapping("/{institutionId}/domains")
     public ResponseEntity<List<InstitutionDomainResource>> getDomains(
@@ -267,11 +268,15 @@ public class InstitutionsController {
 
     @Operation(
             operationId = "verifyInstitutionDomain",
-            summary = "Verify an email domain of an institution",
-            description = "Platform administrators only. Send {\"status\": \"VERIFIED\"}; any other status is 400. "
-                    + "Returns the verified domain (200); 403 for other roles, 404 when the domain does not "
-                    + "belong to the institution and 409 when the institution is inactive or another "
-                    + "institution already verified the domain."
+            summary = "Verify or retire an email domain of an institution",
+            description = "Send {\"status\": \"VERIFIED\"} or {\"status\": \"RETIRED\"}; any other status is "
+                    + "400. VERIFIED: platform administrators only; returns the verified domain (200), 403 for "
+                    + "other roles and 409 when the institution is inactive or another institution already "
+                    + "verified the domain. RETIRED: administrators of the institution and platform "
+                    + "administrators; retires the domain (204): it leaves the list of domains, enables no "
+                    + "new registration or invitation and can be claimed again, while the accounts already "
+                    + "verified on it keep signing in; 403 for other users. Both answer 404 when the domain "
+                    + "does not belong to the institution or is already retired."
     )
     @PatchMapping(
             value = "/{institutionId}/domains/{domainId}",
@@ -294,6 +299,18 @@ public class InstitutionsController {
         }
 
         Long actorId = currentUserService.requireAuthenticatedUserId();
+
+        if (resource.retires()) {
+            institutionCommandService.handle(
+                    new RetireInstitutionDomainCommand(
+                            institutionId,
+                            domainId,
+                            actorId
+                    )
+            );
+
+            return ResponseEntity.noContent().build();
+        }
 
         var domain = institutionCommandService.handle(
                 new VerifyInstitutionDomainCommand(

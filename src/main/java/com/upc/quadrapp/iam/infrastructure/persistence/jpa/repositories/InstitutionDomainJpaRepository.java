@@ -7,10 +7,12 @@ import java.util.List;
 import java.util.Optional;
 
 public interface InstitutionDomainJpaRepository extends JpaRepository<InstitutionDomainJpaEntity, Long> {
-    Optional<InstitutionDomainJpaEntity> findByDomainAndVerifiedAtIsNotNull(String domain);
+    Optional<InstitutionDomainJpaEntity> findByDomainAndVerifiedAtIsNotNullAndRetiredAtIsNull(String domain);
 
-    boolean existsByDomain(String domain);
+    boolean existsByInstitutionIdAndDomainAndVerifiedAtIsNotNull(Long institutionId, String domain);
 
-    boolean existsByInstitutionIdAndDomain(Long institutionId, String domain);
-    List<InstitutionDomainJpaEntity> findByInstitutionId(Long institutionId);
+    boolean existsByDomainAndRetiredAtIsNull(String domain);
+
+    boolean existsByInstitutionIdAndDomainAndRetiredAtIsNull(Long institutionId, String domain);
+    List<InstitutionDomainJpaEntity> findByInstitutionIdAndRetiredAtIsNull(Long institutionId);
 }

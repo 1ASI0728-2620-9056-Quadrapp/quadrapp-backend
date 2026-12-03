@@ -47,6 +47,7 @@ public class IamJpaMapper {
                 jpa.getDomain(),
                 jpa.getVerifiedBy(),
                 jpa.getVerifiedAt(),
+                jpa.getRetiredAt(),
                 jpa.getCreatedAt()
         );
     }
@@ -61,6 +62,7 @@ public class IamJpaMapper {
         jpa.setVerifiedBy(domain.getVerifiedBy());
         jpa.setDomain(domain.getDomain().value());
         jpa.setVerifiedAt(domain.getVerifiedAt());
+        jpa.setRetiredAt(domain.getRetiredAt());
         jpa.setCreatedAt(domain.getCreatedAt());
 
         return jpa;
