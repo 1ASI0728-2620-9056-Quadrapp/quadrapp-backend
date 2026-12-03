@@ -150,7 +150,7 @@ Each bounded context owns a PostgreSQL schema, with no foreign keys between sche
 
 - Each report stores the last communication and, when sent, the battery. Below the lot's `lowBatteryThresholdPct` the device is `LOW_BATTERY` and a `LOW_BATTERY` incident opens (TS10, scenario 3).
 - `DeviceHealthScheduler` (every 30 s, ShedLock `device-health-monitor`) marks `UNREACHABLE` every device silent for its report interval plus `quadrapp.sensing.silence-grace`, opens a `NO_HEARTBEAT` incident and publishes `SensorBecameUnreachable`; Occupancy turns the space UNKNOWN (`GATEWAY_OFFLINE` or `SENSOR_FAULT`). The next report makes the device reachable again, and its space changes once its state is confirmed again (TS10, scenario 2). Incidents stay open until an administrator resolves them.
-- `GET /api/v1/devices/health?lotId=` (staff; 403 for drivers): `serverTime` and status, battery, last report, report interval and space label of each device.
+- `GET /api/v1/devices/health?parkingLotId=` (staff; 403 for drivers): `serverTime` and status, battery, last report, report interval and space label of each device.
 - `POST /api/v1/devices/{id}/replacements` `{hardwareId, firmwareVersion}`: retires the device (`replacedBy`) and registers the one that inherits its space or access; the sensors of a replaced gateway move to the new one.
 
 ## Console
