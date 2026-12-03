@@ -56,6 +56,24 @@ sudo deploy/scripts/deploy.sh sha-<7 chars>    # or develop, main, a git tag
 | State and memory | `docker compose ps`, `docker stats --no-stream` |
 | SQL console | `docker compose exec postgres psql -U quadrapp -d quadrapp` |
 
+## Forecasting model
+
+The backend reads its forecasting model from `/app/models` (`PREDICTION_MODEL_DIR`), a read-only bind mount of `PREDICTION_MODEL_HOST_DIR`. By default that is `../tools/model/out` of this checkout, so every deploy uses the model committed there (`model-v1.onnx` and `model-v1.json`, trained by `tools/model/train.py`) with no extra step.
+
+- The backend loads the highest `model-vN` that has both files and looks for a newer one every minute, so a new model needs no restart. Without a usable model it uses the statistical fallback (forecasts with `modelVersion` `weekly-slot-average-v1` or `persistence-v1`).
+- To try a model that is not committed, copy both files to a directory on the instance and point the mount at it (`.env` keeps keys that have no SSM parameter):
+
+  ```bash
+  sudo mkdir -p /opt/quadrapp/models
+  sudo cp model-v2.onnx model-v2.json /opt/quadrapp/models/    # copy the .json last
+  sudo chmod 644 /opt/quadrapp/models/*                        # the container user must read them
+  echo 'PREDICTION_MODEL_HOST_DIR=/opt/quadrapp/models' | sudo tee -a .env
+  sudo docker compose up -d backend
+  ```
+
+  Once the directory is mounted, copying new files is enough: the backend picks them up within a minute.
+- Check which model runs: `docker compose logs backend | grep "forecasting model"` (`Loaded forecasting model v1 ...`), or the `modelVersion` of `GET /api/v1/parking-lots/{id}/forecasts`.
+
 ## Test the stack on a laptop
 
 Set `TLS_MODE=internal` in a copy of `env.example` (with `API_DOMAIN=api.quadrapp.localhost`, `MQTT_DOMAIN=mqtt.quadrapp.localhost`, other ports and `COMPOSE_PROJECT_NAME`) and run `docker compose --env-file test.env up -d`: Caddy uses its own local CA, so no DNS or open ports are needed.
