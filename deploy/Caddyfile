@@ -43,3 +43,19 @@
 	import tls_{$TLS_MODE:acme}
 	respond "Quadrapp MQTT broker: connect with MQTT over TLS on port 8883." 404
 }
+
+# Campus edge gateway (profile "edge"): the sensor nodes post their readings here.
+{$EDGE_DOMAIN:edge.localhost} {
+	import tls_{$TLS_MODE:acme}
+
+	log
+
+	@edge path /api/v1/sensor-readings /api/v1/sensor-readings/* /health
+	handle @edge {
+		reverse_proxy edge:5000
+	}
+
+	handle {
+		respond 404
+	}
+}

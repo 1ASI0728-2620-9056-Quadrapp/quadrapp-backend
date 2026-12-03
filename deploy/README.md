@@ -77,3 +77,12 @@ The backend reads its forecasting model from `/app/models` (`PREDICTION_MODEL_DI
 ## Test the stack on a laptop
 
 Set `TLS_MODE=internal` in a copy of `env.example` (with `API_DOMAIN=api.quadrapp.localhost`, `MQTT_DOMAIN=mqtt.quadrapp.localhost`, other ports and `COMPOSE_PROJECT_NAME`) and run `docker compose --env-file test.env up -d`: Caddy uses its own local CA, so no DNS or open ports are needed.
+
+## Edge gateway (profile `edge`)
+
+The campus edge (`quadrapp-edge`, Python) can run on the same instance: the sensor nodes (Wokwi ESP32) post to `https://EDGE_DOMAIN/api/v1/sensor-readings` with their `X-API-Key`, and the edge publishes to Mosquitto over MQTT inside the Docker network.
+
+1. Clone `quadrapp-edge` next to this repository (or set `EDGE_SOURCE_DIR`).
+2. Create its MQTT credential: `scripts/add-gateway.sh <tenantId> <gatewayId>` (for the demo, `1 demo-gw-01`) and put the password in `.env` as `EDGE_MQTT_PASSWORD`.
+3. Set `EDGE_DOMAIN` (for example `edge.<ip>.sslip.io`), `EDGE_DEVICE_API_KEY` and `EDGE_ADMIN_API_KEY` in `.env`, and optionally `EDGE_TENANT_ID` / `EDGE_GATEWAY_ID`.
+4. `docker compose --profile edge up -d --build edge caddy`, then register the gateway's sensors in the edge (its `/api/v1/devices` admin API, reachable only inside the Docker network: `docker compose exec edge ...`).
