@@ -7,6 +7,7 @@ import com.upc.quadrapp.parkingconfiguration.application.internal.outboundservic
 import com.upc.quadrapp.parkingconfiguration.domain.model.aggregates.ParkingLot;
 import com.upc.quadrapp.parkingconfiguration.domain.model.entities.*;
 import com.upc.quadrapp.parkingconfiguration.domain.model.queries.*;
+import com.upc.quadrapp.parkingconfiguration.domain.model.valueobjects.ParkingLayout;
 import com.upc.quadrapp.parkingconfiguration.domain.services.ParkingConfigurationQueryService;
 
 import java.util.List;
@@ -140,6 +141,37 @@ public final class ParkingConfigurationQueryServiceImpl
 
         return accesses.findByParkingLotId(
                 lot.getId()
+        );
+    }
+
+    @Override
+    public ParkingLayout handle(
+            GetParkingLayoutQuery query
+    ) {
+
+        ParkingLot lot = requireLot(
+                query.parkingLotId(),
+                "Parking lot not found."
+        );
+
+        List<ParkingLayout.ZoneLayout> zoneLayouts = zones.findByParkingLotId(lot.getId()).stream()
+                .map(zone -> new ParkingLayout.ZoneLayout(
+                        zone,
+                        levels.findByZoneId(zone.getId()).stream()
+                                .map(level -> new ParkingLayout.LevelLayout(
+                                        level,
+                                        spaces.findByLevelId(level.getId()).stream()
+                                                .filter(Space::isActive)
+                                                .toList()
+                                ))
+                                .toList()
+                ))
+                .toList();
+
+        return new ParkingLayout(
+                lot,
+                zoneLayouts,
+                accesses.findByParkingLotId(lot.getId())
         );
     }
 

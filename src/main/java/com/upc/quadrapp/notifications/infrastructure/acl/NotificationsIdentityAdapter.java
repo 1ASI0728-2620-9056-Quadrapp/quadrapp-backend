@@ -17,6 +17,6 @@ public class NotificationsIdentityAdapter implements NotificationsIdentityPort {
     @Override
     public CurrentUser currentUser() {
         var user = iam.getCurrentUser();
-        return new CurrentUser(user.userId(), user.institutionId(), user.locale());
+        return new CurrentUser(user.userId(), user.institutionId(), user.locale(), user.role());
     }
 }

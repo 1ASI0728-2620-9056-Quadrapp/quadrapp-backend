@@ -2,6 +2,7 @@ package com.upc.quadrapp.parkingconfiguration.interfaces.rest.transform;
 
 import com.upc.quadrapp.parkingconfiguration.domain.model.aggregates.ParkingLot;
 import com.upc.quadrapp.parkingconfiguration.domain.model.entities.*;
+import com.upc.quadrapp.parkingconfiguration.domain.model.valueobjects.ParkingLayout;
 
 import com.upc.quadrapp.parkingconfiguration.interfaces.rest.resources.*;
 
@@ -87,6 +88,44 @@ public final class ParkingConfigurationResourceFromEntityAssembler {
                 value.isFlowCountingEnabled(),
                 value.getCreatedAt(),
                 value.getUpdatedAt()
+        );
+    }
+
+    public static ParkingLayoutResource toResourceFromLayout(ParkingLayout value) {
+        return new ParkingLayoutResource(
+                value.parkingLot().getId(),
+                value.parkingLot().getLayoutVersion(),
+                value.parkingLot().getLayoutPublishedAt(),
+                value.zones().stream()
+                        .map(zone -> new ParkingLayoutResource.ZoneLayoutResource(
+                                zone.zone().getId(),
+                                zone.zone().getName(),
+                                zone.capacity(),
+                                zone.levels().stream()
+                                        .map(level -> new ParkingLayoutResource.LevelLayoutResource(
+                                                level.level().getId(),
+                                                level.level().getName(),
+                                                level.spaces().stream()
+                                                        .map(space -> new ParkingLayoutResource.SpaceLayoutResource(
+                                                                space.getId(),
+                                                                space.getLabel(),
+                                                                space.getType(),
+                                                                space.getPosX(),
+                                                                space.getPosY()
+                                                        ))
+                                                        .toList()
+                                        ))
+                                        .toList()
+                        ))
+                        .toList(),
+                value.accesses().stream()
+                        .map(access -> new ParkingLayoutResource.AccessLayoutResource(
+                                access.getId(),
+                                access.getName(),
+                                access.getType(),
+                                access.isFlowCountingEnabled()
+                        ))
+                        .toList()
         );
     }
 }

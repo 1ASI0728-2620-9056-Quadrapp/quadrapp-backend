@@ -69,7 +69,7 @@ public class InstitutionsController {
         );
 
         return ResponseEntity
-                .status(HttpStatus.CREATED)
+                .created(Locations.of("/api/v1/iam/institutions/{id}", institution.getId()))
                 .body(
                         InstitutionResourceFromEntityAssembler
                                 .toResourceFromEntity(institution)
@@ -101,7 +101,7 @@ public class InstitutionsController {
         );
 
         return ResponseEntity
-                .status(HttpStatus.CREATED)
+                .created(Locations.of("/api/v1/iam/institutions/{id}", institution.getId()))
                 .body(
                         InstitutionResourceFromEntityAssembler
                                 .toResourceFromEntity(institution)
@@ -209,7 +209,8 @@ public class InstitutionsController {
         );
 
         return ResponseEntity
-                .status(HttpStatus.CREATED)
+                .created(Locations.of("/api/v1/iam/institutions/{institutionId}/domains/{domainId}",
+                        domain.getInstitutionId(), domain.getId()))
                 .body(
                         InstitutionDomainResourceFromEntityAssembler
                                 .toResourceFromEntity(domain)

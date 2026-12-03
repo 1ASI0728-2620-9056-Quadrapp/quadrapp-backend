@@ -26,7 +26,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
-@Tag(name = "Parking Lots", description = "Register and query institutional parking lots.")
+@Tag(name = "Parking Lots", description = "Register, update and query institutional parking lots.")
 @SecurityRequirement(name = "bearerAuth")
 @RestController
 @RequiredArgsConstructor
@@ -63,7 +63,7 @@ public class ParkingLotController {
                         )
         );
 
-        return ResponseEntity.status(HttpStatus.CREATED)
+        return ResponseEntity.created(Locations.of("/api/v1/parking-lots/{id}", created.getId()))
                 .body(
                         ParkingConfigurationResourceFromEntityAssembler
                                 .toResourceFromEntity(created)
@@ -124,6 +124,35 @@ public class ParkingLotController {
         return ResponseEntity.ok(
                 ParkingConfigurationResourceFromEntityAssembler
                         .toResourceFromEntity(result)
+        );
+    }
+
+    @Operation(
+            operationId = "updateParkingLot",
+            summary = "Update part of a parking lot",
+            description = "Institution administrators. Changes only the fields sent: name, address, location, "
+                    + "opening hours and the operating settings, with the same ranges as on registration; "
+                    + "the layout version only advances with a layout publication. Returns the parking lot "
+                    + "(200); 400 for a value out of range, 403 for other roles, 404 when it does not exist "
+                    + "or belongs to another institution and 409 when the name already exists in the "
+                    + "institution."
+    )
+    @PatchMapping(
+            value = "/{parkingLotId}",
+            consumes = MediaType.APPLICATION_JSON_VALUE
+    )
+    public ResponseEntity<ParkingLotResource> update(
+            @PathVariable Long parkingLotId,
+            @Valid @RequestBody UpdateParkingLotResource resource
+    ) {
+        var updated = commands.handle(
+                ParkingConfigurationCommandFromResourceAssembler
+                        .toCommand(parkingLotId, resource)
+        );
+
+        return ResponseEntity.ok(
+                ParkingConfigurationResourceFromEntityAssembler
+                        .toResourceFromEntity(updated)
         );
     }
 

@@ -33,4 +33,9 @@ public class RefreshTokenPersistenceAdapter implements RefreshTokenPersistencePo
     public int revokeFamily(UUID familyId, Instant now) {
         return repository.revokeActiveByFamilyId(familyId, now);
     }
+
+    @Override
+    public int revokeAllOfUser(Long userId, Instant now) {
+        return repository.revokeActiveByUserId(userId, now);
+    }
 }

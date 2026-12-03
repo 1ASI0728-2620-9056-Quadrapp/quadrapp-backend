@@ -1,5 +1,6 @@
 package com.upc.quadrapp.analytics.interfaces.rest;
 
+import com.upc.quadrapp.analytics.domain.model.queries.GetDemandPatternsQuery;
 import com.upc.quadrapp.analytics.domain.model.queries.GetOccupancyHistoryQuery;
 import com.upc.quadrapp.analytics.domain.model.queries.GetPeakHoursQuery;
 import com.upc.quadrapp.analytics.domain.model.queries.GetPredictionAccuracyQuery;
@@ -7,6 +8,7 @@ import com.upc.quadrapp.analytics.domain.model.valueobjects.AnalysisPeriod;
 import com.upc.quadrapp.analytics.domain.model.valueobjects.Granularity;
 import com.upc.quadrapp.analytics.domain.services.AnalyticsQueryService;
 import com.upc.quadrapp.analytics.interfaces.rest.resources.AccuracyReportResource;
+import com.upc.quadrapp.analytics.interfaces.rest.resources.DemandPatternsResource;
 import com.upc.quadrapp.analytics.interfaces.rest.resources.OccupancyHistoryResource;
 import com.upc.quadrapp.analytics.interfaces.rest.resources.PeakAnalysisResource;
 import io.swagger.v3.oas.annotations.Operation;
@@ -25,7 +27,7 @@ import java.time.Instant;
 @SecurityRequirement(name = "bearerAuth")
 @RestController
 @RequestMapping(value = "/api/v1/analytics", produces = MediaType.APPLICATION_JSON_VALUE)
-@Tag(name = "Analytics", description = "Occupancy history, peak hours and prediction accuracy")
+@Tag(name = "Analytics", description = "Occupancy history, peak hours, demand patterns and prediction accuracy")
 public class AnalyticsController {
 
     private final AnalyticsQueryService analytics;
@@ -45,13 +47,13 @@ public class AnalyticsController {
     )
     @GetMapping("/occupancy")
     public ResponseEntity<OccupancyHistoryResource> occupancy(
-            @RequestParam Long lotId,
+            @RequestParam Long parkingLotId,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
             @RequestParam(required = false) Long zoneId,
             @RequestParam(defaultValue = "HOUR") Granularity granularity
     ) {
-        var query = new GetOccupancyHistoryQuery(lotId, zoneId, new AnalysisPeriod(from, to), granularity);
+        var query = new GetOccupancyHistoryQuery(parkingLotId, zoneId, new AnalysisPeriod(from, to), granularity);
         return ResponseEntity.ok(OccupancyHistoryResource.from(analytics.handle(query)));
     }
 
@@ -62,14 +64,33 @@ public class AnalyticsController {
                     + "the full weekday-hour profile to compare them (US22). sufficientData is false, with empty "
                     + "lists, when fewer than 3 days have data. Same 400 and 404 rules as the occupancy history."
     )
-    @GetMapping("/peaks")
-    public ResponseEntity<PeakAnalysisResource> peaks(
-            @RequestParam Long lotId,
+    @GetMapping("/peak-hours")
+    public ResponseEntity<PeakAnalysisResource> peakHours(
+            @RequestParam Long parkingLotId,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to
     ) {
-        var query = new GetPeakHoursQuery(lotId, new AnalysisPeriod(from, to));
+        var query = new GetPeakHoursQuery(parkingLotId, new AnalysisPeriod(from, to));
         return ResponseEntity.ok(PeakAnalysisResource.from(analytics.handle(query)));
+    }
+
+    @Operation(
+            operationId = "getDemandPatterns",
+            summary = "Get the demand patterns of a parking lot",
+            description = "ADMIN and OPERATOR of the institution. Average occupancy (occupied / known spaces) per "
+                    + "weekday and local hour of the analytics time zone over the period, for the whole parking lot "
+                    + "or one zone, with the days each slot had data; patterns is empty when the period has no "
+                    + "record. Same 400, 403 and 404 rules as the occupancy history."
+    )
+    @GetMapping("/demand-patterns")
+    public ResponseEntity<DemandPatternsResource> demandPatterns(
+            @RequestParam Long parkingLotId,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
+            @RequestParam(required = false) Long zoneId
+    ) {
+        var query = new GetDemandPatternsQuery(parkingLotId, zoneId, new AnalysisPeriod(from, to));
+        return ResponseEntity.ok(DemandPatternsResource.from(analytics.handle(query)));
     }
 
     @Operation(
@@ -80,13 +101,13 @@ public class AnalyticsController {
                     + "the forecasts whose target time falls in the period (US34, TS11). computable is false when "
                     + "no forecast of the period could be compared. Forecasts are kept 7 days."
     )
-    @GetMapping("/accuracy")
-    public ResponseEntity<AccuracyReportResource> accuracy(
-            @RequestParam Long lotId,
+    @GetMapping("/prediction-accuracy")
+    public ResponseEntity<AccuracyReportResource> predictionAccuracy(
+            @RequestParam Long parkingLotId,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to
     ) {
-        var query = new GetPredictionAccuracyQuery(lotId, new AnalysisPeriod(from, to));
+        var query = new GetPredictionAccuracyQuery(parkingLotId, new AnalysisPeriod(from, to));
         return ResponseEntity.ok(AccuracyReportResource.from(analytics.handle(query)));
     }
 }

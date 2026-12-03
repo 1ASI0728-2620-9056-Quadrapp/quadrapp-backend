@@ -25,6 +25,7 @@ import java.nio.file.Path;
 import java.util.Objects;
 
 import static com.upc.quadrapp.prediction.PredictionTestSupport.occupy;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -97,6 +98,36 @@ class ModelForecastAndArrivalAdviceIntegrationTest {
                 .andExpect(jsonPath("$[3].confidenceLevel").value("LOW"))
                 .andExpect(jsonPath("$[3].saturationExpectedAt").isNotEmpty())
                 .andExpect(jsonPath("$[3].trigger").value("SCHEDULED"));
+    }
+
+    @Test
+    void theHorizonQueryKeepsOnlyThatHorizonAndRejectsAnyOther() throws Exception {
+        occupy(occupancy, own, 0, 1, 2);
+        forecasts.generateScheduledRuns();
+
+        mvc.perform(get("/api/v1/parking-lots/{id}/forecasts", own.parkingLotId).param("horizon", "30").with(jwt()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].horizonMinutes").value(30))
+                .andExpect(jsonPath("$[0].expectedOccupancyPct").value(67.5));
+        mvc.perform(get("/api/v1/parking-lots/{id}/forecasts", own.parkingLotId).param("horizon", "20").with(jwt()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("horizon must be 15, 30, 45 or 60."));
+        mvc.perform(get("/api/v1/parking-lots/{id}/forecasts", other.parkingLotId).param("horizon", "30").with(jwt()))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void clientsCannotGenerateForecastsAndAccuracyIsNotServedHere() throws Exception {
+        occupy(occupancy, own, 0, 1, 2);
+
+        mvc.perform(post("/api/v1/parking-lots/{id}/forecasts", own.parkingLotId).with(jwt()))
+                .andExpect(status().isMethodNotAllowed());
+        mvc.perform(get("/api/v1/parking-lots/{id}/forecasts/metrics", own.parkingLotId).with(jwt()))
+                .andExpect(status().isNotFound());
+
+        assertThat(jdbc.queryForObject("select count(*) from prediction.forecasts where lot_id = ?", Long.class,
+                own.parkingLotId)).isZero();
     }
 
     @Test

@@ -1,6 +1,7 @@
 
 package com.upc.quadrapp.parkingconfiguration.interfaces.rest;
 
+import com.upc.quadrapp.parkingconfiguration.domain.model.exceptions.LayoutNotPublishableException;
 import com.upc.quadrapp.parkingconfiguration.domain.model.exceptions.ParkingConfigurationNotFoundException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -28,6 +29,16 @@ public class ParkingConfigurationExceptionHandler {
     ) {
         return error(
                 HttpStatus.NOT_FOUND,
+                exception.getMessage()
+        );
+    }
+
+    @ExceptionHandler(LayoutNotPublishableException.class)
+    public ResponseEntity<ApiError> notPublishable(
+            LayoutNotPublishableException exception
+    ) {
+        return error(
+                HttpStatus.UNPROCESSABLE_CONTENT,
                 exception.getMessage()
         );
     }

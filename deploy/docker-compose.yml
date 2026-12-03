@@ -19,6 +19,7 @@ services:
       ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
       API_DOMAIN: ${API_DOMAIN:?set API_DOMAIN in .env}
       MQTT_DOMAIN: ${MQTT_DOMAIN:?set MQTT_DOMAIN in .env}
+      EDGE_DOMAIN: ${EDGE_DOMAIN:-edge.localhost}
       TLS_MODE: ${TLS_MODE:-acme}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
@@ -66,6 +67,12 @@ services:
       QUADRAPP_MQTT_PASSWORD: ${MQTT_BACKEND_PASSWORD:?set MQTT_BACKEND_PASSWORD in .env}
       QUADRAPP_MQTT_CLIENT_ID: ${QUADRAPP_MQTT_CLIENT_ID:-quadrapp-backend-1}
       QUADRAPP_MQTT_SHARED_GROUP: ${QUADRAPP_MQTT_SHARED_GROUP:-sensing}
+      # Forecasting model (model-vN.onnx + model-vN.json). The backend loads the highest N and
+      # checks the directory again every minute; without a model it uses the statistical fallback.
+      PREDICTION_MODEL_DIR: /app/models
+    volumes:
+      # Defaults to the model committed in tools/model/out of this checkout (see deploy/README.md).
+      - ${PREDICTION_MODEL_HOST_DIR:-../tools/model/out}:/app/models:ro
     mem_limit: 896m
     logging: *logging
 
@@ -92,6 +99,38 @@ services:
     mem_limit: 128m
     logging: *logging
 
+  # Campus edge gateway (quadrapp-edge, Python). Sensor nodes (Wokwi ESP32) post readings to it over
+  # HTTPS through Caddy (EDGE_DOMAIN); it publishes them to Mosquitto over MQTT inside the Docker
+  # network with its own gateway credential (scripts/add-gateway.sh). Built from a checkout of the
+  # quadrapp-edge repository next to this one (EDGE_SOURCE_DIR). Only started with --profile edge.
+  # Its keys default to empty (Compose interpolates inactive profiles too): the edge refuses to
+  # start without them, so set them in .env before enabling the profile.
+  edge:
+    profiles: ["edge"]
+    build:
+      context: ${EDGE_SOURCE_DIR:-../../quadrapp-edge}
+    image: quadrapp-edge:local
+    restart: unless-stopped
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+    expose:
+      - "5000"
+    environment:
+      EDGE_TRANSPORT: mqtt
+      QUADRAPP_TENANT_ID: ${EDGE_TENANT_ID:-1}
+      QUADRAPP_GATEWAY_HARDWARE_ID: ${EDGE_GATEWAY_ID:-demo-gw-01}
+      QUADRAPP_MQTT_HOST: mosquitto
+      QUADRAPP_MQTT_PORT: "1883"
+      QUADRAPP_MQTT_TLS: "false"
+      QUADRAPP_MQTT_PASSWORD: ${EDGE_MQTT_PASSWORD:-}
+      EDGE_DEVICE_API_KEY: ${EDGE_DEVICE_API_KEY:-}
+      EDGE_ADMIN_API_KEY: ${EDGE_ADMIN_API_KEY:-}
+    volumes:
+      - edge_data:/data
+    mem_limit: 192m
+    logging: *logging
+
   # PostgreSQL 16 with its data on a named volume. Not published on the host.
   postgres:
     image: postgres:16-alpine
@@ -112,6 +151,7 @@ services:
     logging: *logging
 
 volumes:
+  edge_data:
   caddy_data:
   caddy_config:
   mosquitto_data:

@@ -4,6 +4,8 @@ import com.upc.quadrapp.parkingconfiguration.domain.model.aggregates.ParkingLot;
 import com.upc.quadrapp.parkingconfiguration.domain.model.entities.*;
 import com.upc.quadrapp.parkingconfiguration.domain.model.queries.*;
 
+import com.upc.quadrapp.parkingconfiguration.domain.model.valueobjects.ParkingLayout;
+
 import java.util.List;
 import java.util.Optional;
 
@@ -20,4 +22,6 @@ public interface ParkingConfigurationQueryService {
     List<Space> handle(GetSpacesByLevelQuery query);
 
     List<Access> handle(GetAccessesByParkingLotQuery query);
+
+    ParkingLayout handle(GetParkingLayoutQuery query);
 }

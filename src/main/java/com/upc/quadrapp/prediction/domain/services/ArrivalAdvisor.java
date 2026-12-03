@@ -6,6 +6,7 @@ import com.upc.quadrapp.prediction.domain.model.valueobjects.ArrivalAdvice;
 import com.upc.quadrapp.prediction.domain.model.valueobjects.ArrivalCategory;
 import com.upc.quadrapp.prediction.domain.model.valueobjects.ConfidenceLevel;
 import com.upc.quadrapp.prediction.domain.model.valueobjects.ForecastMethod;
+import com.upc.quadrapp.prediction.domain.model.valueobjects.NextAvailability;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -14,7 +15,10 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 
-/** Derives the arrival advice from the latest forecasts (rules 12 to 15 of section 5.5). */
+/**
+ * Derives the arrival advice from the latest forecasts (rules 12 to 15 of section 5.5) and the
+ * next availability of a full parking lot (rules 16 and 17).
+ */
 public class ArrivalAdvisor {
 
     public static final int MAX_ETA_MINUTES = 120;
@@ -71,6 +75,27 @@ public class ArrivalAdvisor {
                 used.horizonMinutes(),
                 used.generatedAt()
         ));
+    }
+
+    /**
+     * Only a lot without free spaces gets an estimate (unknown spaces never count as free). With
+     * exits in the flow window the central value is {@code windowMinutes / exits}, widened by the
+     * policy's range spread, with a minimum of 1 minute.
+     */
+    public NextAvailability estimateNextAvailability(long freeSpaces, long exitsInWindow, int windowMinutes) {
+        if (freeSpaces < 0 || exitsInWindow < 0 || windowMinutes <= 0) {
+            throw new IllegalArgumentException("Counts cannot be negative and the window must be positive.");
+        }
+        if (freeSpaces > 0) {
+            return NextAvailability.notNeeded();
+        }
+        if (exitsInWindow == 0) {
+            return NextAvailability.noExits();
+        }
+        double central = (double) windowMinutes / exitsInWindow;
+        int min = Math.max(1, (int) Math.floor(central * (1 - policy.rangeSpread())));
+        int max = Math.max(min, (int) Math.ceil(central * (1 + policy.rangeSpread())));
+        return NextAvailability.estimated(min, max);
     }
 
     /** 1 up to the saturation threshold, then down linearly to 0 at 100 %. */

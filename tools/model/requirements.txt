@@ -1,0 +1,13 @@
+# Training pipeline of the forecasting model (Python 3.12). Pinned so the output is reproducible.
+numpy==2.5.5
+scikit-learn==1.9.1
+scipy==1.18.1
+joblib==1.6.0
+threadpoolctl==3.8.0
+skl2onnx==1.20.0
+# skl2onnx 1.20 fails to export the gradient boosting trees with protobuf 7.
+onnx==1.19.1
+protobuf==6.33.6
+# Same version as the backend (pom.xml onnxruntime.version), used to measure the exported model.
+onnxruntime==1.31.1
+tzdata==2026.6

@@ -68,10 +68,12 @@ public class ParkingLotJpaEntity {
     @Column(name = "low_availability_pct", nullable = false)
     private short lowAvailabilityPct;
 
-    @Column(name = "layout_version", nullable = false)
+    // Only a layout publication advances the version, with an atomic update
+    // (ParkingLotJpaRepository.incrementLayoutVersion); saving the lot never overwrites it.
+    @Column(name = "layout_version", nullable = false, updatable = false)
     private int layoutVersion;
 
-    @Column(name = "layout_published_at", columnDefinition = "timestamptz")
+    @Column(name = "layout_published_at", columnDefinition = "timestamptz", updatable = false)
     private Instant layoutPublishedAt;
 
     @Column(name = "active", nullable = false)

@@ -3,6 +3,7 @@ package com.upc.quadrapp.notifications.interfaces.rest;
 import com.upc.quadrapp.notifications.domain.model.exceptions.DuplicateAlertSubscriptionException;
 import com.upc.quadrapp.notifications.domain.model.exceptions.NotificationNotFoundException;
 import com.upc.quadrapp.notifications.domain.model.valueobjects.InvalidAlertSubscriptionException;
+import com.upc.quadrapp.notifications.domain.model.valueobjects.InvalidNotificationRuleException;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -27,6 +28,11 @@ public class NotificationsExceptionHandler {
 
     @ExceptionHandler(InvalidAlertSubscriptionException.class)
     public ResponseEntity<ApiError> invalidSubscription(InvalidAlertSubscriptionException exception) {
+        return error(HttpStatus.BAD_REQUEST, exception.getMessage(), Map.of(exception.field(), List.of(exception.getMessage())));
+    }
+
+    @ExceptionHandler(InvalidNotificationRuleException.class)
+    public ResponseEntity<ApiError> invalidRule(InvalidNotificationRuleException exception) {
         return error(HttpStatus.BAD_REQUEST, exception.getMessage(), Map.of(exception.field(), List.of(exception.getMessage())));
     }
 

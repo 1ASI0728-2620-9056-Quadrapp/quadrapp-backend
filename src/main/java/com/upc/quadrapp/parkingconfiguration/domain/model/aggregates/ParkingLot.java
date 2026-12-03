@@ -1,6 +1,7 @@
 
 package com.upc.quadrapp.parkingconfiguration.domain.model.aggregates;
 
+import com.upc.quadrapp.parkingconfiguration.domain.model.commands.UpdateParkingLotCommand;
 import com.upc.quadrapp.parkingconfiguration.domain.model.valueobjects.ConfigurationName;
 
 import java.math.BigDecimal;
@@ -240,6 +241,42 @@ public final class ParkingLot {
                 createdAt,
                 updatedAt
         );
+    }
+
+    /**
+     * The parking lot with the given data and operating settings changed; a {@code null} value
+     * keeps the current one. Every value is validated again, so out-of-range settings are rejected.
+     * The layout version is not changed here: it only advances when the layout is published.
+     */
+    public ParkingLot update(UpdateParkingLotCommand changes) {
+        return new ParkingLot(
+                id,
+                institutionId,
+                createdBy,
+                orElse(changes.name(), name),
+                orElse(changes.address(), address),
+                orElse(changes.latitude(), latitude),
+                orElse(changes.longitude(), longitude),
+                orElse(changes.opensAt(), opensAt),
+                orElse(changes.closesAt(), closesAt),
+                orElse(changes.saturationThresholdPct(), saturationThresholdPct),
+                orElse(changes.lowBatteryThresholdPct(), lowBatteryThresholdPct),
+                orElse(changes.staleAfterSeconds(), staleAfterSeconds),
+                orElse(changes.flowWindowMinutes(), flowWindowMinutes),
+                orElse(changes.accuracyMarginPct(), accuracyMarginPct),
+                orElse(changes.occupiedDebounceS(), occupiedDebounceS),
+                orElse(changes.freedDebounceS(), freedDebounceS),
+                orElse(changes.lowAvailabilityPct(), lowAvailabilityPct),
+                layoutVersion,
+                layoutPublishedAt,
+                active,
+                createdAt,
+                Instant.now()
+        );
+    }
+
+    private static <T> T orElse(T value, T current) {
+        return value != null ? value : current;
     }
 
     public Long getId() {

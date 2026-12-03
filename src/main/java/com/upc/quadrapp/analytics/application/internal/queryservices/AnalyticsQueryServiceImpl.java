@@ -4,10 +4,12 @@ import com.upc.quadrapp.analytics.application.internal.outboundservices.acl.Occu
 import com.upc.quadrapp.analytics.application.internal.outboundservices.acl.ParkingLotAccessPort;
 import com.upc.quadrapp.analytics.application.internal.outboundservices.acl.PredictionAccuracyPort;
 import com.upc.quadrapp.analytics.domain.model.exceptions.AnalyticsNotFoundException;
+import com.upc.quadrapp.analytics.domain.model.queries.GetDemandPatternsQuery;
 import com.upc.quadrapp.analytics.domain.model.queries.GetOccupancyHistoryQuery;
 import com.upc.quadrapp.analytics.domain.model.queries.GetPeakHoursQuery;
 import com.upc.quadrapp.analytics.domain.model.queries.GetPredictionAccuracyQuery;
 import com.upc.quadrapp.analytics.domain.model.valueobjects.AccuracyReport;
+import com.upc.quadrapp.analytics.domain.model.valueobjects.DemandPatterns;
 import com.upc.quadrapp.analytics.domain.model.valueobjects.Granularity;
 import com.upc.quadrapp.analytics.domain.model.valueobjects.OccupancyHistory;
 import com.upc.quadrapp.analytics.domain.model.valueobjects.PeakAnalysis;
@@ -50,11 +52,7 @@ public class AnalyticsQueryServiceImpl implements AnalyticsQueryService {
     @Override
     public OccupancyHistory handle(GetOccupancyHistoryQuery query) {
         requireReadableLot(query.parkingLotId());
-        if (query.zoneId() != null && !parkingLots.readableParkingLotOfZone(query.zoneId())
-                .map(query.parkingLotId()::equals)
-                .orElse(false)) {
-            throw new AnalyticsNotFoundException("Zone not found in this parking lot.");
-        }
+        requireZoneOfLot(query.parkingLotId(), query.zoneId());
         var buckets = occupancy.occupancy(query.parkingLotId(), query.zoneId(), query.period(),
                 query.granularity(), timeZone);
         return new OccupancyHistory(query.parkingLotId(), query.zoneId(), query.period(),
@@ -71,11 +69,29 @@ public class AnalyticsQueryServiceImpl implements AnalyticsQueryService {
     }
 
     @Override
+    public DemandPatterns handle(GetDemandPatternsQuery query) {
+        requireReadableLot(query.parkingLotId());
+        requireZoneOfLot(query.parkingLotId(), query.zoneId());
+        var hourly = occupancy.occupancy(query.parkingLotId(), query.zoneId(), query.period(), Granularity.HOUR,
+                timeZone);
+        return new DemandPatterns(query.parkingLotId(), query.zoneId(), query.period(), timeZone,
+                peakHours.daysWithData(hourly), peakHours.profile(hourly));
+    }
+
+    @Override
     public AccuracyReport handle(GetPredictionAccuracyQuery query) {
         Long institutionId = requireReadableLot(query.parkingLotId());
         int margin = parkingLots.accuracyMarginPct(institutionId, query.parkingLotId());
         return new AccuracyReport(query.parkingLotId(), query.period(), margin,
                 prediction.accuracy(query.parkingLotId(), query.period(), margin));
+    }
+
+    private void requireZoneOfLot(Long parkingLotId, Long zoneId) {
+        if (zoneId != null && !parkingLots.readableParkingLotOfZone(zoneId)
+                .map(parkingLotId::equals)
+                .orElse(false)) {
+            throw new AnalyticsNotFoundException("Zone not found in this parking lot.");
+        }
     }
 
     private Long requireReadableLot(Long parkingLotId) {

@@ -5,6 +5,6 @@ public interface NotificationsIdentityPort {
 
     CurrentUser currentUser();
 
-    /** {@code locale} is the IAM language tag of the user (en-US or es-419). */
-    record CurrentUser(Long userId, Long institutionId, String locale) {}
+    /** {@code locale} is the IAM language tag of the user (en-US or es-419); {@code role} its IAM role. */
+    record CurrentUser(Long userId, Long institutionId, String locale, String role) {}
 }

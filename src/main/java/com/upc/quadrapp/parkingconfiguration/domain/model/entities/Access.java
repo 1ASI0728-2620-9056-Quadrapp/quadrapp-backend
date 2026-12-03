@@ -80,6 +80,22 @@ public final class Access {
         );
     }
 
+    /**
+     * The access with the given name, type or flow counting changed; a {@code null} value keeps
+     * the current one.
+     */
+    public Access update(String newName, AccessType newType, Boolean newFlowCountingEnabled) {
+        return new Access(
+                id,
+                parkingLotId,
+                newName != null ? newName : name,
+                newType != null ? newType : type,
+                newFlowCountingEnabled != null ? newFlowCountingEnabled : flowCountingEnabled,
+                createdAt,
+                Instant.now()
+        );
+    }
+
     public Long getId() {
         return id;
     }

@@ -6,7 +6,7 @@ import java.util.Objects;
 
 public record GetPeakHoursQuery(Long parkingLotId, AnalysisPeriod period) {
     public GetPeakHoursQuery {
-        Objects.requireNonNull(parkingLotId, "lotId is required.");
+        Objects.requireNonNull(parkingLotId, "parkingLotId is required.");
         Objects.requireNonNull(period, "The period is required.");
     }
 }

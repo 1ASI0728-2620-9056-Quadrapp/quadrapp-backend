@@ -8,7 +8,7 @@ import java.util.Objects;
 /** {@code zoneId} is optional: null analyses the whole parking lot (US21, scenario 2). */
 public record GetOccupancyHistoryQuery(Long parkingLotId, Long zoneId, AnalysisPeriod period, Granularity granularity) {
     public GetOccupancyHistoryQuery {
-        Objects.requireNonNull(parkingLotId, "lotId is required.");
+        Objects.requireNonNull(parkingLotId, "parkingLotId is required.");
         Objects.requireNonNull(period, "The period is required.");
         Objects.requireNonNull(granularity, "granularity is required.");
     }
