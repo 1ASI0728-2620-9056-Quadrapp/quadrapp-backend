@@ -1,6 +1,7 @@
 package com.upc.quadrapp.parkingconfiguration.application.internal.commandservices;
 
 import com.upc.quadrapp.parkingconfiguration.domain.model.exceptions.LayoutNotPublishableException;
+import com.upc.quadrapp.parkingconfiguration.domain.model.exceptions.LayoutVersionConflictException;
 import com.upc.quadrapp.parkingconfiguration.domain.model.exceptions.ParkingConfigurationNotFoundException;
 import com.upc.quadrapp.parkingconfiguration.application.internal.outboundservices.authorization.ParkingConfigurationAuthorizationPort;
 import com.upc.quadrapp.parkingconfiguration.application.internal.outboundservices.persistence.*;
@@ -269,6 +270,50 @@ public final class ParkingConfigurationCommandServiceImpl
     }
 
     @Override
+    public Space handle(UpdateSpaceCommand command) {
+
+        Space space = spaces.findById(command.spaceId())
+                .orElseThrow(
+                        () -> new ParkingConfigurationNotFoundException(
+                                "Space not found."
+                        )
+                );
+
+        Level level = levels.findById(space.getLevelId())
+                .orElseThrow(
+                        () -> new ParkingConfigurationNotFoundException(
+                                "Space not found."
+                        )
+                );
+
+        Zone zone = requireZone(level.getZoneId());
+
+        ParkingLot lot = requireLot(zone.getParkingLotId(), "Space not found.");
+
+        authorization.requireInstitutionWrite(
+                lot.getInstitutionId()
+        );
+
+        Space value = space.update(
+                command.label(),
+                command.type(),
+                command.active()
+        );
+
+        if (!value.getLabel().equals(space.getLabel()) &&
+                spaces.existsByLevelIdAndLabel(
+                        level.getId(),
+                        value.getLabel()
+                )) {
+            throw new IllegalStateException(
+                    "Space label already exists in this level."
+            );
+        }
+
+        return spaces.updateDefinition(value);
+    }
+
+    @Override
     public ParkingLot handle(PublishLayoutCommand command) {
 
         ParkingLot lot = requireLot(command.parkingLotId(), "Parking lot not found.");
@@ -277,16 +322,24 @@ public final class ParkingConfigurationCommandServiceImpl
                 lot.getInstitutionId()
         );
 
+        if (command.baseVersion() != null &&
+                command.baseVersion() != lot.getLayoutVersion()) {
+            throw new LayoutVersionConflictException(
+                    command.baseVersion()
+            );
+        }
+
         if (!hasActiveSpaces(lot)) {
             throw new LayoutNotPublishableException(
                     "The layout has no spaces to publish."
             );
         }
 
-        return lots.publishLayout(
-                lot.getId(),
-                Instant.now()
-        );
+        Instant publishedAt = Instant.now();
+
+        return command.baseVersion() == null
+                ? lots.publishLayout(lot.getId(), publishedAt)
+                : lots.publishLayout(lot.getId(), command.baseVersion(), publishedAt);
     }
 
     private boolean hasActiveSpaces(ParkingLot lot) {

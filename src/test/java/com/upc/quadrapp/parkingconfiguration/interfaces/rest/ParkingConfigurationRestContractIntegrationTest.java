@@ -1,6 +1,8 @@
 package com.upc.quadrapp.parkingconfiguration.interfaces.rest;
 
 import com.jayway.jsonpath.JsonPath;
+import com.upc.quadrapp.parkingconfiguration.application.internal.outboundservices.persistence.ParkingLotPersistencePort;
+import com.upc.quadrapp.parkingconfiguration.domain.model.exceptions.LayoutVersionConflictException;
 import com.upc.quadrapp.support.QuadrappIntegrationTest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -14,10 +16,12 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
+import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -45,6 +49,9 @@ class ParkingConfigurationRestContractIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private ParkingLotPersistencePort lots;
 
     private String suffix;
     private long adminId;
@@ -243,6 +250,131 @@ class ParkingConfigurationRestContractIntegrationTest {
     }
 
     @Test
+    void anAdministratorEditsASpaceWithAPartialUpdate() throws Exception {
+        long levelId = aLevel();
+        long spaceId = aSpace(levelId, "A01");
+
+        send(adminId, patch("/api/v1/spaces/{id}", spaceId), "{\"label\": \"A02\", \"type\": \"ACCESSIBLE\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(spaceId))
+                .andExpect(jsonPath("$.levelId").value(levelId))
+                .andExpect(jsonPath("$.label").value("A02"))
+                .andExpect(jsonPath("$.type").value("ACCESSIBLE"))
+                .andExpect(jsonPath("$.posX").value(12.5))
+                .andExpect(jsonPath("$.status").value("UNKNOWN"))
+                .andExpect(jsonPath("$.active").value(true));
+
+        Map<String, Object> row = spaceRow(spaceId);
+        assertThat(row.get("label")).isEqualTo("A02");
+        assertThat(row.get("type")).isEqualTo("ACCESSIBLE");
+        assertThat(row.get("active")).isEqualTo(true);
+        mvc.perform(get("/api/v1/levels/{id}/spaces", levelId).with(as(operatorId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].label").value("A02"))
+                .andExpect(jsonPath("$[0].type").value("ACCESSIBLE"));
+        assertThat(((Number) lotRow().get("layout_version")).intValue()).isZero();
+    }
+
+    @Test
+    void anAdministratorDisablesASpace() throws Exception {
+        long levelId = aLevel();
+        long spaceId = aSpace(levelId, "A01");
+
+        send(adminId, patch("/api/v1/spaces/{id}", spaceId), "{\"active\": false}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(spaceId))
+                .andExpect(jsonPath("$.label").value("A01"))
+                .andExpect(jsonPath("$.type").value("STANDARD"))
+                .andExpect(jsonPath("$.active").value(false));
+
+        assertThat(spaceRow(spaceId).get("active")).isEqualTo(false);
+        mvc.perform(get("/api/v1/levels/{id}/spaces", levelId).with(as(operatorId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(spaceId))
+                .andExpect(jsonPath("$[0].active").value(false));
+        assertThat(((Number) lotRow().get("layout_version")).intValue()).isZero();
+    }
+
+    @Test
+    void aSpaceUpdateOfAnUnknownSpaceAnswersNotFound() throws Exception {
+        send(adminId, patch("/api/v1/spaces/{id}", Long.MAX_VALUE), "{\"active\": false}")
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.message").value("Space not found."));
+    }
+
+    @Test
+    void onlyAnAdministratorOfTheInstitutionUpdatesASpace() throws Exception {
+        long spaceId = aSpace(aLevel(), "A01");
+
+        send(operatorId, patch("/api/v1/spaces/{id}", spaceId), "{\"active\": false}")
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403));
+        send(otherAdminId, patch("/api/v1/spaces/{id}", spaceId), "{\"active\": false}")
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("Space not found."));
+
+        assertThat(spaceRow(spaceId).get("active")).isEqualTo(true);
+    }
+
+    @Test
+    void aSpaceUpdateWithoutFieldsIsRejected() throws Exception {
+        long spaceId = aSpace(aLevel(), "A01");
+
+        send(adminId, patch("/api/v1/spaces/{id}", spaceId), "{}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.message").value("Send at least one of label, type or active."));
+
+        Map<String, Object> row = spaceRow(spaceId);
+        assertThat(row.get("label")).isEqualTo("A01");
+        assertThat(row.get("active")).isEqualTo(true);
+    }
+
+    @Test
+    void publishingWithTheCurrentBaseVersionCreatesTheNextVersion() throws Exception {
+        aSpace(aLevel(), "A01");
+
+        send(adminId, post("/api/v1/parking-lots/{id}/layout/publications", lotId), "{\"baseVersion\": 0}")
+                .andExpect(status().isCreated())
+                .andExpect(header().string(HttpHeaders.ETAG, "\"1\""))
+                .andExpect(jsonPath("$.layoutVersion").value(1));
+
+        assertThat(((Number) lotRow().get("layout_version")).intValue()).isEqualTo(1);
+    }
+
+    @Test
+    void publishingWithAStaleBaseVersionAnswersConflictAndChangesNothing() throws Exception {
+        aSpace(aLevel(), "A01");
+        send(adminId, post("/api/v1/parking-lots/{id}/layout/publications", lotId), "{\"baseVersion\": 0}")
+                .andExpect(status().isCreated());
+        Object publishedAt = lotRow().get("layout_published_at");
+
+        send(adminId, post("/api/v1/parking-lots/{id}/layout/publications", lotId), "{\"baseVersion\": 0}")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.message").value(
+                        "The layout changed: version 0 is no longer the current version."));
+
+        assertThat(((Number) lotRow().get("layout_version")).intValue()).isEqualTo(1);
+        assertThat(lotRow().get("layout_published_at")).isEqualTo(publishedAt);
+    }
+
+    /** Two publications from the same base race past the service check; the update keeps only one. */
+    @Test
+    void theBaseVersionIsCheckedInsideTheAtomicUpdate() {
+        jdbc.update("update configuration.parking_lots set layout_version = 3 where id = ?", lotId);
+
+        assertThat(lots.publishLayout(lotId, 3, Instant.now()).getLayoutVersion()).isEqualTo(4);
+        assertThatThrownBy(() -> lots.publishLayout(lotId, 3, Instant.now()))
+                .isInstanceOf(LayoutVersionConflictException.class)
+                .hasMessage("The layout changed: version 3 is no longer the current version.");
+
+        assertThat(((Number) lotRow().get("layout_version")).intValue()).isEqualTo(4);
+    }
+
+    @Test
     void aCalendarEventAnswersWithItsLocation() throws Exception {
         ResultActions event = send(adminId, post("/api/v1/calendar-events"), """
                 {"parkingLotId": %d, "name": "Graduation", "startAt": "2030-03-01T14:00:00Z",
@@ -262,6 +394,23 @@ class ParkingConfigurationRestContractIntegrationTest {
 
     private static long idOf(ResultActions response) throws Exception {
         return ((Number) JsonPath.read(response.andReturn().getResponse().getContentAsString(), "$.id")).longValue();
+    }
+
+    private long aLevel() throws Exception {
+        long zoneId = idOf(send(adminId, post("/api/v1/parking-lots/{id}/zones", lotId), "{\"name\": \"Block A\"}")
+                .andExpect(status().isCreated()));
+        return idOf(send(adminId, post("/api/v1/zones/{id}/levels", zoneId), "{\"name\": \"Basement 1\"}")
+                .andExpect(status().isCreated()));
+    }
+
+    private long aSpace(long levelId, String label) throws Exception {
+        return idOf(send(adminId, post("/api/v1/levels/{id}/spaces", levelId),
+                "{\"label\": \"" + label + "\", \"posX\": 12.5, \"posY\": 4.0}")
+                .andExpect(status().isCreated()));
+    }
+
+    private Map<String, Object> spaceRow(long spaceId) {
+        return jdbc.queryForMap("select * from configuration.spaces where id = ?", spaceId);
     }
 
     private Map<String, Object> lotRow() {

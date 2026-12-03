@@ -94,6 +94,25 @@ public final class ParkingConfigurationCommandFromResourceAssembler {
         );
     }
 
+    public static UpdateSpaceCommand toCommand(Long spaceId, UpdateSpaceResource resource)
+    {
+        return new UpdateSpaceCommand(
+                spaceId,
+                resource.label(),
+                resource.type(),
+                resource.active()
+        );
+    }
+
+    /** A publication without a body, or without a base version, publishes unconditionally. */
+    public static PublishLayoutCommand toCommand(Long parkingLotId, PublishLayoutResource resource)
+    {
+        return new PublishLayoutCommand(
+                parkingLotId,
+                resource == null ? null : resource.baseVersion()
+        );
+    }
+
     public static UpdateAccessCommand toCommand(Long accessId, UpdateAccessResource resource)
     {
         return new UpdateAccessCommand(

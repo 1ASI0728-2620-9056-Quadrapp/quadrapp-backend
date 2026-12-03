@@ -167,6 +167,28 @@ public final class Space {
         );
     }
 
+    /**
+     * The space with the given label, type or active flag changed; a {@code null} value keeps the
+     * current one. Position and occupancy state stay as they are.
+     */
+    public Space update(String newLabel, SpaceType newType, Boolean newActive) {
+        return new Space(
+                id,
+                levelId,
+                newLabel != null ? newLabel : label,
+                newType != null ? newType : type,
+                posX,
+                posY,
+                status,
+                unknownReason,
+                statusSince,
+                lastEventAt,
+                newActive != null ? newActive : active,
+                createdAt,
+                Instant.now()
+        );
+    }
+
     public Long getId() {
         return id;
     }

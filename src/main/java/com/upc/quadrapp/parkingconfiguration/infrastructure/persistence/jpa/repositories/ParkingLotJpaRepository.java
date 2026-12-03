@@ -30,6 +30,19 @@ public interface ParkingLotJpaRepository
             """)
     int incrementLayoutVersion(@Param("id") Long id, @Param("publishedAt") Instant publishedAt);
 
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            UPDATE ParkingLotJpaEntity lot
+            SET lot.layoutVersion = lot.layoutVersion + 1,
+                lot.layoutPublishedAt = :publishedAt,
+                lot.updatedAt = :publishedAt
+            WHERE lot.id = :id
+              AND lot.layoutVersion = :baseVersion
+            """)
+    int incrementLayoutVersionFrom(@Param("id") Long id,
+                                   @Param("baseVersion") int baseVersion,
+                                   @Param("publishedAt") Instant publishedAt);
+
     boolean existsByInstitutionIdAndName(
             Long institutionId,
             String name

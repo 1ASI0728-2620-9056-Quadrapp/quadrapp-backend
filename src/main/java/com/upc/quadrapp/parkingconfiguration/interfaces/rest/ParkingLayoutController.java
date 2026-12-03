@@ -1,7 +1,6 @@
 
 package com.upc.quadrapp.parkingconfiguration.interfaces.rest;
 
-import com.upc.quadrapp.parkingconfiguration.domain.model.commands.PublishLayoutCommand;
 import com.upc.quadrapp.parkingconfiguration.domain.model.queries.*;
 import com.upc.quadrapp.parkingconfiguration.domain.services.ParkingConfigurationCommandService;
 import com.upc.quadrapp.parkingconfiguration.domain.services.ParkingConfigurationQueryService;
@@ -189,6 +188,35 @@ public class ParkingLayoutController {
     }
 
     @Operation(
+            operationId = "updateSpace",
+            summary = "Update part of a parking space",
+            description = "Institution administrators. Changes only the fields sent: label, type and active, "
+                    + "which disables (false) or enables (true) the space; at least one field is required. "
+                    + "Returns the space (200); 400 for invalid data or an empty body, 403 for other roles, "
+                    + "404 when the space does not exist or belongs to another institution and 409 when the "
+                    + "label already exists in the level. The change reaches the apps when the layout is "
+                    + "published again."
+    )
+    @PatchMapping(
+            value = "/api/v1/spaces/{spaceId}",
+            consumes = MediaType.APPLICATION_JSON_VALUE
+    )
+    public ResponseEntity<SpaceResource> updateSpace(
+            @PathVariable Long spaceId,
+            @Valid @RequestBody UpdateSpaceResource resource
+    ) {
+        var updated = commands.handle(
+                ParkingConfigurationCommandFromResourceAssembler
+                        .toCommand(spaceId, resource)
+        );
+
+        return ResponseEntity.ok(
+                ParkingConfigurationResourceFromEntityAssembler
+                        .toResourceFromEntity(updated)
+        );
+    }
+
+    @Operation(
             operationId = "getParkingLayout",
             summary = "Get the layout of a parking lot",
             description = "Any user of the institution that owns the parking lot, drivers included. Returns its "
@@ -227,15 +255,20 @@ public class ParkingLayoutController {
             summary = "Publish the layout of a parking lot",
             description = "Institution administrators. Publishes the current zones, levels, spaces and accesses "
                     + "as the next layout version, so the apps download it again (201, with the layout's "
-                    + "Location and the new ETag); 403 for other roles, 404 when the parking lot does not "
-                    + "exist or belongs to another institution and 422 when the layout has no spaces."
+                    + "Location and the new ETag). The body is optional: with {\"baseVersion\": n} it "
+                    + "publishes only while n is still the current layout version and answers 409, changing "
+                    + "nothing, when another publication came first; without a body it publishes over the "
+                    + "current version. 400 for invalid data, 403 for other roles, 404 when the parking lot "
+                    + "does not exist or belongs to another institution and 422 when the layout has no spaces."
     )
     @PostMapping("/api/v1/parking-lots/{parkingLotId}/layout/publications")
     public ResponseEntity<ParkingLayoutResource> publishLayout(
-            @PathVariable Long parkingLotId
+            @PathVariable Long parkingLotId,
+            @Valid @RequestBody(required = false) PublishLayoutResource resource
     ) {
         var published = commands.handle(
-                new PublishLayoutCommand(parkingLotId)
+                ParkingConfigurationCommandFromResourceAssembler
+                        .toCommand(parkingLotId, resource)
         );
 
         var layout = queries.handle(
